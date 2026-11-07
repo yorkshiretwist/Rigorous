@@ -83,7 +83,7 @@ jobs:
           echo "Test plugin: $PLUGIN"
           node tests/engine-clap.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PLUGIN"
 
-      - name: Plugin MIDI output test (CLAP and VST3 test plugins; needs an audio device, so it is skipped where there is none)
+      - name: Plugin MIDI output test (skipped where there is no audio device)
         if: runner.os != 'macOS'
         run: |
           cmake --build Engine/build --config Release --target test-clap-midi RigorousMidiTestVst3
@@ -93,7 +93,7 @@ jobs:
           ls -R midi-test-plugins | head -20
           node tests/engine-midi-out.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PWD/midi-test-plugins"
 
-      - name: JACK test (Linux: a JACK server with the dummy driver; the engine plays the MIDI test through it)
+      - name: JACK test (a JACK server with the dummy driver)
         if: runner.os == 'Linux'
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y jackd2
