@@ -121,5 +121,8 @@ if(NOT APPLE)
   smtg_add_vst3plugin(RigorousMidiTestVst3 test-plugins/vst3-midi-test.cpp
     ${SDK_ROOT}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   target_link_libraries(RigorousMidiTestVst3 PRIVATE sdk)
+  if(UNIX)  # the SDK's helper adds the Windows entry point itself, but not this one
+    target_sources(RigorousMidiTestVst3 PRIVATE ${SDK_ROOT}/public.sdk/source/main/linuxmain.cpp)
+  endif()
   target_compile_features(RigorousMidiTestVst3 PRIVATE cxx_std_17)
 endif()
