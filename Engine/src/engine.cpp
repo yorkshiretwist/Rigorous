@@ -1,0 +1,514 @@
+#include "engine.hpp"
+#include "platform.hpp"
+#include <cstring>
+#include <set>
+#include <thread>
+
+
+namespace {
+std::vector<std::string> channelLabels(int n, bool input) {
+  if (n == 1) return {input ? "In" : "Out"};
+  if (n == 2) return {"L", "R"};
+  std::vector<std::string> v;
+  for (int i = 1; i <= n; i++) v.push_back(std::to_string(i));
+  return v;
+}
+int portIndex(const json& id) {
+  std::string s = id.is_string() ? id.get<std::string>() : "";
+  return s.size() > 1 ? std::atoi(s.c_str() + 1) : 0;
+}
+bool applyFilter(const Filter& f, const MidiEv& e, MidiEv& o) {
+  uint8_t type = e.st & 0xF0;
+  int ch = (e.st & 0x0F) + 1;
+  if (f.ch && ch != f.ch) return false;
+  o = e;
+  switch (type) {
+    case 0x80: case 0x90: {
+      if (!f.notes || e.d1 < f.lo || e.d1 > f.hi) return false;
+      int n = e.d1 + f.tr;
+      if (n < 0 || n > 127) return false;
+      o.d1 = (uint8_t)n;
+      return true;
+    }
+    case 0xB0: case 0xA0: case 0xD0: return f.cc;
+    case 0xC0: return f.pc;
+    case 0xE0: return f.pb;
+  }
+  return true;
+}
+}  // namespace
+
+Engine::Engine() {}
+Engine::~Engine() { audioStop(); midiSetInputs({}); }
+
+// ---------- devices ----------
+json Engine::audioDevices() {
+  json out = json::array();
+  std::vector<RtAudio::Api> apis;
+  RtAudio::getCompiledApi(apis);
+  for (auto api : apis) {
+    if (api == RtAudio::RTAUDIO_DUMMY) continue;
+    std::string key = RtAudio::getApiName(api);
+    // An open ASIO stream blocks probing (ASIO allows one client), so reuse the earlier list while it runs.
+    if (running_ && apiName_ == key && key == "asio") {
+      if (apiCache_.count(key)) out.push_back(apiCache_[key]);
+      continue;
+    }
+    RtAudio r(api);
+    json a = {{"api", key}, {"name", RtAudio::getApiDisplayName(api)}, {"devices", json::array()}};
+    unsigned defOut = r.getDefaultOutputDevice();
+    for (unsigned id : r.getDeviceIds()) {
+      RtAudio::DeviceInfo di = r.getDeviceInfo(id);
+      a["devices"].push_back({{"id", id}, {"name", di.name}, {"inputs", di.inputChannels}, {"outputs", di.outputChannels}, {"sampleRates", di.sampleRates}, {"preferredRate", di.preferredSampleRate}, {"isDefault", id == defOut}});
+    }
+    apiCache_[key] = a;
+    out.push_back(a);
+  }
+  return out;
+}
+
+json Engine::audioStatus() {
+  return {{"running", running_}, {"api", apiName_}, {"device", deviceName_}, {"sampleRate", sr_}, {"bufferSize", block_}, {"inputs", inCh_}, {"outputs", outCh_}, {"error", lastRtError_}};
+}
+
+json Engine::audioStart(const json& cfg, std::string& err) {
+  audioStop();
+  std::vector<RtAudio::Api> apis;
+  RtAudio::getCompiledApi(apis);
+  RtAudio::Api api = apis.empty() ? RtAudio::UNSPECIFIED : apis[0];
+  std::string want = cfg.value("api", "");
+  if (want.empty())  // no choice made yet: the driver that shares the device and works everywhere that system has it
+    for (const char* pref : {"wasapi", "core", "pulse", "alsa", "jack", "asio"}) {
+      bool found = false;
+      for (auto a : apis) if (RtAudio::getApiName(a) == pref) { api = a; found = true; }
+      if (found) break;
+    }
+  for (auto a : apis) if (RtAudio::getApiName(a) == want) api = a;
+  lastRtError_.clear();
+  rt_ = std::make_unique<RtAudio>(api, [this](RtAudioErrorType, const std::string& m) { lastRtError_ = m; LOGF("RtAudio: %s", m.c_str()); });
+  apiName_ = RtAudio::getApiName(api);
+  unsigned id = rt_->getDefaultOutputDevice();
+  std::string dev = cfg.value("device", "");
+  for (unsigned d : rt_->getDeviceIds()) if (!dev.empty() && rt_->getDeviceInfo(d).name == dev) id = d;
+  RtAudio::DeviceInfo info = rt_->getDeviceInfo(id);
+  if (info.outputChannels == 0) { err = "that device has no outputs"; rt_.reset(); return {}; }
+  deviceName_ = info.name;
+  sr_ = cfg.value("sampleRate", 48000u);
+  if (std::find(info.sampleRates.begin(), info.sampleRates.end(), sr_) == info.sampleRates.end()) sr_ = info.preferredSampleRate;
+  unsigned bf = std::clamp(cfg.value("bufferSize", 512u), 32u, (unsigned)CAP);
+  RtAudio::StreamParameters outP{id, std::min(info.outputChannels, 32u), 0}, inP{id, std::min(info.inputChannels, 32u), 0};
+  bool useIn = cfg.value("useInput", true) && info.inputChannels > 0;
+  RtAudio::StreamOptions opt;
+  opt.flags = RTAUDIO_NONINTERLEAVED | RTAUDIO_SCHEDULE_REALTIME;
+  opt.streamName = "Rigorous";
+  RtAudioErrorType r = rt_->openStream(&outP, useIn ? &inP : nullptr, RTAUDIO_FLOAT32, sr_, &bf, &Engine::rtCallback, this, &opt);
+  if (r != RTAUDIO_NO_ERROR) { err = lastRtError_.empty() ? "could not open the audio device" : lastRtError_; rt_.reset(); return {}; }
+  block_ = bf;
+  outCh_ = (int)outP.nChannels;
+  inCh_ = useIn ? (int)inP.nChannels : 0;
+  sr_ = rt_->getStreamSampleRate();
+  auto ain = std::make_shared<NodeRT>(); ain->kind = NodeRT::AudioIn; ain->id = -1; ain->allocate(0, inCh_, CAP);
+  auto aout = std::make_shared<NodeRT>(); aout->kind = NodeRT::AudioOut; aout->id = -2; aout->allocate(outCh_, 0, CAP);
+  nodes_[-1] = ain; nodes_[-2] = aout;
+  for (auto& n : nodes_) if (n.second->plugin) n.second->plugin->prepare(sr_, (int)block_);
+  samples_ = 0;
+  rebuild();
+  if (rt_->startStream() != RTAUDIO_NO_ERROR) { err = lastRtError_.empty() ? "could not start the stream" : lastRtError_; audioStop(); return {}; }
+  running_ = true;
+  return audioStatus();
+}
+
+void Engine::audioStop() {
+  if (rt_) {
+    if (rt_->isStreamRunning()) rt_->stopStream();
+    if (rt_->isStreamOpen()) rt_->closeStream();
+    rt_.reset();
+  }
+  running_ = false;
+  if (nodes_.count(-1)) { zombies_.push_back(nodes_[-1]); nodes_.erase(-1); }
+  if (nodes_.count(-2)) { zombies_.push_back(nodes_[-2]); nodes_.erase(-2); }
+  rebuild();
+  zombies_.clear();
+  inCh_ = outCh_ = 0;
+}
+
+int Engine::rtCallback(void* out, void* in, unsigned frames, double, RtAudioStreamStatus, void* user) {
+  static_cast<Engine*>(user)->process(static_cast<float*>(in), static_cast<float*>(out), frames);
+  return 0;
+}
+
+json Engine::midiInputs() {
+  json out = json::array();
+  try {
+    RtMidiIn m(RtMidi::UNSPECIFIED, "Rigorous");
+    for (unsigned i = 0; i < m.getPortCount(); i++) out.push_back({{"name", m.getPortName(i)}});
+  } catch (...) {}
+  return out;
+}
+
+void Engine::midiCallback(double, std::vector<unsigned char>* msg, void* user) {
+  auto* d = static_cast<MidiDev*>(user);
+  d->eng->onMidi(d->name, d->ring.get(), *msg);
+}
+
+void Engine::midiSetInputs(const std::vector<std::string>& names) {
+  // close devices that are no longer wanted
+  for (auto it = midiDevs_.begin(); it != midiDevs_.end();) {
+    if (std::find(names.begin(), names.end(), (*it)->name) == names.end()) {
+      (*it)->in->cancelCallback();
+      (*it)->in->closePort();
+      if (nodes_.count((*it)->nodeId)) { zombies_.push_back(nodes_[(*it)->nodeId]); nodes_.erase((*it)->nodeId); }
+      it = midiDevs_.erase(it);
+    } else ++it;
+  }
+  for (auto& name : names) {
+    bool have = false;
+    for (auto& d : midiDevs_) if (d->name == name) have = true;
+    if (have) continue;
+    try {
+      auto in = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "Rigorous");
+      int port = -1;
+      for (unsigned i = 0; i < in->getPortCount(); i++) if (in->getPortName(i) == name) port = (int)i;
+      if (port < 0) { LOGF("MIDI input not found: %s", name.c_str()); continue; }
+      auto d = std::make_unique<MidiDev>();
+      d->eng = this; d->name = name; d->ring = std::make_unique<MidiRing>();
+      d->nodeId = -(1000 + nextId_++);
+      auto n = std::make_shared<NodeRT>();
+      n->kind = NodeRT::MidiIn; n->id = d->nodeId; n->midiDevice = name; n->ring = d->ring.get(); n->allocate(0, 0, 1);
+      nodes_[n->id] = n;
+      in->setCallback(&Engine::midiCallback, d.get());
+      in->ignoreTypes(true, true, true);
+      in->openPort((unsigned)port, "in");
+      d->in = std::move(in);
+      midiDevs_.push_back(std::move(d));
+    } catch (std::exception& e) { LOGF("MIDI error: %s", e.what()); }
+  }
+  rebuild();
+  zombies_.clear();
+}
+
+void Engine::setBindings(const json& b) {
+  auto v = std::make_shared<std::vector<Binding>>();
+  for (auto& x : b) {
+    Binding bi;
+    bi.device = x.value("device", "any");
+    bi.ch = x.contains("ch") && x["ch"].is_number() ? x["ch"].get<int>() : 0;
+    bi.type = x.value("type", "");
+    bi.num = x.contains("num") && x["num"].is_number() ? x["num"].get<int>() : -1;
+    v->push_back(bi);
+  }
+  std::lock_guard<std::mutex> l(bindMx_);
+  bindings_ = v;
+}
+
+void Engine::onMidi(const std::string& device, MidiRing* ring, const std::vector<unsigned char>& msg) {
+  if (msg.size() < 2 || msg[0] >= 0xF0) return;
+  uint8_t st = msg[0], d1 = msg[1], d2 = msg.size() > 2 ? msg[2] : 0;
+  uint8_t type = st & 0xF0;
+  int ch = (st & 0x0F) + 1;
+  std::string t; int num = d1, val = d2;
+  if (type == 0x90 && d2 > 0) t = "note";
+  else if (type == 0x80 || type == 0x90) { t = "note"; val = 0; }
+  else if (type == 0xB0) t = "cc";
+  else if (type == 0xC0) { t = "pc"; val = d1; }
+  else if (type == 0xE0) { t = "pb"; num = -1; val = ((d2 << 7) | d1) - 8192; }
+  bool swallow = false;
+  if (!t.empty()) {
+    std::shared_ptr<std::vector<Binding>> b;
+    { std::lock_guard<std::mutex> l(bindMx_); b = bindings_; }
+    for (auto& x : *b)
+      if ((x.device == "any" || x.device == device) && (x.ch == 0 || x.ch == ch) && x.type == t && (x.num < 0 || x.num == num)) swallow = true;
+    if (swallow || learn_) {
+      std::lock_guard<std::mutex> l(evMx_);
+      if (midiOut_.size() < 2000) midiOut_.push_back({{"device", device}, {"ch", ch}, {"type", t}, {"num", num}, {"val", val}});
+    }
+  }
+  if (!swallow) ring->push((uint32_t)st << 16 | (uint32_t)d1 << 8 | d2);
+}
+
+// ---------- nodes ----------
+json Engine::nodeJson(NodeRT& n) {
+  json j = {{"nodeId", n.id}, {"numIn", n.nIn}, {"numOut", n.nOut}};
+  if (n.plugin) {
+    j["name"] = n.plugin->name;
+    j["vendor"] = n.plugin->vendor;
+    j["acceptsMidi"] = n.plugin->acceptsMidi;
+    j["hasGui"] = n.plugin->hasGui();
+    j["inLabels"] = channelLabels(n.nIn, true);
+    j["outLabels"] = channelLabels(n.nOut, false);
+  }
+  return j;
+}
+json Engine::describeNode(int id) { auto it = nodes_.find(id); return it == nodes_.end() ? json() : nodeJson(*it->second); }
+
+int Engine::addPlugin(const std::string& format, const std::string& path, const std::string& uid, json& info, std::string& err) {
+  std::unique_ptr<Plugin> p = format == "clap" ? loadClap(path, uid, err) : loadVst3(path, uid, err);
+  if (!p) return 0;
+  if (!p->prepare(sr_, (int)block_)) { err = "the plugin refused to start (prepare failed)"; return 0; }
+  if (p->numIn > 64 || p->numOut > 64) { err = "too many channels"; return 0; }
+  auto n = std::make_shared<NodeRT>();
+  n->kind = NodeRT::Plug; n->id = nextId_++;
+  n->allocate(p->numIn, p->numOut, CAP);
+  n->plugin = std::move(p);
+  nodes_[n->id] = n;
+  info = nodeJson(*n);
+  info["format"] = format;
+  return n->id;
+}
+
+void Engine::removeNode(int id) {
+  auto it = nodes_.find(id);
+  if (it == nodes_.end()) return;
+  zombies_.push_back(it->second);
+  nodes_.erase(it);
+  rebuild();
+  zombies_.clear();
+}
+
+Plugin* Engine::plugin(int id) { auto it = nodes_.find(id); return it == nodes_.end() ? nullptr : it->second->plugin.get(); }
+
+void Engine::setFlags(int id, const json& f) {
+  auto it = nodes_.find(id);
+  if (it == nodes_.end()) return;
+  if (f.contains("power")) it->second->power = f["power"].get<bool>();
+  if (f.contains("bypass")) it->second->bypass = f["bypass"].get<bool>();
+}
+
+NodeRT* Engine::byRef(const json& ref) {
+  if (ref.is_number_integer()) { auto it = nodes_.find(ref.get<int>()); return it == nodes_.end() ? nullptr : it->second.get(); }
+  std::string s = ref.is_string() ? ref.get<std::string>() : "";
+  if (s == "audio-in") return nodes_.count(-1) ? nodes_[-1].get() : nullptr;
+  if (s == "audio-out") return nodes_.count(-2) ? nodes_[-2].get() : nullptr;
+  if (s.rfind("midi:", 0) == 0) for (auto& d : midiDevs_) if (d->name == s.substr(5)) return nodes_[d->nodeId].get();
+  return nullptr;
+}
+
+void Engine::setGraph(const json& g) { graphJson_ = g; rebuild(); }
+
+void Engine::rebuild() {
+  auto* gr = new Graph();
+  std::vector<WireRT> wires;
+  if (graphJson_.contains("wires")) {
+    for (auto& w : graphJson_["wires"]) {
+      WireRT wr;
+      wr.src = byRef(w["a"]); wr.dst = byRef(w["b"]);
+      if (!wr.src || !wr.dst || wr.src == wr.dst) continue;
+      wr.id = w.value("id", 0);
+      wr.midi = w.value("type", "audio") == "midi";
+      wr.en = w.value("en", true);
+      for (auto& p : w["pa"]) wr.pa.push_back(portIndex(p));
+      for (auto& p : w["pb"]) wr.pb.push_back(portIndex(p));
+      if (!wr.midi) {
+        bool ok = true;
+        for (int i : wr.pa) if (i >= wr.src->nOut) ok = false;
+        for (int i : wr.pb) if (i >= wr.dst->nIn) ok = false;
+        if (!ok || wr.pa.empty() || wr.pb.empty()) continue;
+      }
+      if (w.contains("filter") && w["filter"].is_object()) {
+        auto& f = w["filter"];
+        wr.f.ch = f.contains("ch") && f["ch"].is_number() ? f["ch"].get<int>() : 0;
+        wr.f.lo = f.value("lo", 0); wr.f.hi = f.value("hi", 127); wr.f.tr = f.value("tr", 0);
+        wr.f.pc = f.value("pc", true); wr.f.cc = f.value("cc", true); wr.f.pb = f.value("pb", true); wr.f.notes = f.value("notes", true);
+      }
+      auto m = mons_.find(wr.id);
+      if (m != mons_.end()) wr.mon = m->second.get();
+      auto ws = wireState_.find(wr.id);
+      if (ws == wireState_.end()) { WireState s0; s0.gain = wr.en ? 1.f : 0.f; s0.en = wr.en; ws = wireState_.emplace(wr.id, s0).first; }
+      wr.st = &ws->second;
+      wires.push_back(wr);
+    }
+  }
+  // topological order of every node
+  std::vector<NodeRT*> all;
+  for (auto& n : nodes_) all.push_back(n.second.get());
+  std::map<NodeRT*, int> indeg;
+  for (auto* n : all) indeg[n] = 0;
+  for (auto& w : wires) indeg[w.dst]++;
+  std::vector<NodeRT*> queue;
+  for (auto* n : all) if (indeg[n] == 0) queue.push_back(n);
+  for (size_t i = 0; i < queue.size(); i++)
+    for (auto& w : wires) if (w.src == queue[i] && --indeg[w.dst] == 0) queue.push_back(w.dst);
+  for (auto* n : all) if (std::find(queue.begin(), queue.end(), n) == queue.end()) queue.push_back(n);  // cycles: still run
+  gr->order = queue;
+  gr->wires = wires;
+  gr->into.assign(queue.size(), {});
+  for (size_t i = 0; i < queue.size(); i++)
+    for (size_t k = 0; k < wires.size(); k++) if (wires[k].dst == queue[i]) gr->into[i].push_back((int)k);
+  publish(gr);
+  // forget the fade state of wires that no longer exist (safe now: the audio thread has left the old graph)
+  std::set<int> live;
+  for (auto& w : wires) live.insert(w.id);
+  for (auto it = wireState_.begin(); it != wireState_.end();) { if (live.count(it->first)) ++it; else it = wireState_.erase(it); }
+}
+
+void Engine::waitAudio() {
+  if (!running_) return;
+  uint32_t b = blocks_.load();
+  for (int i = 0; i < 500 && blocks_.load() < b + 3; i++) plat::sleepMs(1);
+}
+
+void Engine::publish(Graph* g) {
+  Graph* old = graph_.exchange(g, std::memory_order_acq_rel);
+  if (old) retired_.push_back(old);
+  waitAudio();
+  for (auto* r : retired_) delete r;
+  retired_.clear();
+}
+
+// ---------- audio thread ----------
+void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
+  uint64_t tid = currentThreadId();
+  if (g_audioThreadId.load(std::memory_order_relaxed) != tid) g_audioThreadId = tid;
+  blocks_.fetch_add(1, std::memory_order_release);
+  if (frames > (unsigned)CAP) frames = CAP;
+  for (int c = 0; c < outCh_; c++) std::memset(outBuf + (size_t)c * frames, 0, sizeof(float) * frames);
+  Graph* g = graph_.load(std::memory_order_acquire);
+  if (!g) return;
+  bool doPanic = panic_.exchange(false);
+  Transport t;
+  t.bpm = bpm_.load(); t.sampleRate = sr_; t.samples = samples_;
+  for (size_t oi = 0; oi < g->order.size(); oi++) {
+    NodeRT* n = g->order[oi];
+    for (int c = 0; c < n->nIn; c++) std::memset(n->in[c].data(), 0, sizeof(float) * frames);
+    n->midiIn.clear();
+    for (int wi : g->into[oi]) {
+      WireRT& w = g->wires[wi];
+      NodeRT* s = w.src;
+      if (!w.midi) {
+        // enabling or disabling a wire fades over about 5 ms instead of cutting, which would click
+        float target = w.en ? 1.f : 0.f, g0 = w.st->gain;
+        if (g0 == 0.f && target == 0.f) {
+          // a disabled wire carries silence; keep the monitor's time line moving
+          if (w.mon && w.mon->audio.load(std::memory_order_relaxed)) {
+            Monitor::Col col{};
+            col.frames = frames;
+            uint32_t h = w.mon->head.load(std::memory_order_relaxed);
+            if (h - w.mon->tail.load(std::memory_order_acquire) < Monitor::N) { w.mon->cols[h % Monitor::N] = col; w.mon->head.store(h + 1, std::memory_order_release); }
+          }
+          continue;
+        }
+        bool unity = g0 == 1.f && target == 1.f;
+        if (!unity) {
+          float step = 1.f / std::max(1.f, 0.005f * (float)sr_), gi = g0;
+          for (unsigned i = 0; i < frames; i++) { if (gi < target) gi = std::min(target, gi + step); else if (gi > target) gi = std::max(target, gi - step); ramp_[i] = gi; }
+          w.st->gain = gi;
+        }
+        const float* rp = ramp_.data();
+        auto mix = [&](float* d, const float* sp) { if (unity) for (unsigned i = 0; i < frames; i++) d[i] += sp[i]; else for (unsigned i = 0; i < frames; i++) d[i] += sp[i] * rp[i]; };
+        size_t np = w.pa.size();
+        if (np == 1 && w.pb.size() == 2) {
+          for (int k = 0; k < 2; k++) mix(n->in[w.pb[k]].data(), s->out[w.pa[0]].data());
+        } else {
+          for (size_t k = 0; k < np && k < w.pb.size(); k++) mix(n->in[w.pb[k]].data(), s->out[w.pa[k]].data());
+        }
+        if (w.mon && w.mon->audio.load(std::memory_order_relaxed)) {
+          Monitor::Col col{};
+          int lanes = (int)std::min<size_t>(w.pa.size() == 2 ? 2 : 1, 2);
+          for (int l = 0; l < lanes; l++) {
+            const float* sp = s->out[w.pa[l]].data();
+            float mn = 0, mx = 0;
+            for (unsigned i = 0; i < frames; i++) { float v = unity ? sp[i] : sp[i] * rp[i]; mn = std::min(mn, v); mx = std::max(mx, v); }
+            col.mn[l] = mn; col.mx[l] = mx;
+          }
+          col.frames = frames;
+          uint32_t h = w.mon->head.load(std::memory_order_relaxed);
+          if (h - w.mon->tail.load(std::memory_order_acquire) < Monitor::N) { w.mon->cols[h % Monitor::N] = col; w.mon->head.store(h + 1, std::memory_order_release); }
+        }
+      } else {
+        if (!w.en) {
+          // a disabled MIDI wire would leave notes hanging: tell the receiver once to release everything
+          if (w.st->en) { w.st->en = false; for (int ch = 0; ch < 16; ch++) { n->midiIn.push({0, (uint8_t)(0xB0 | ch), 123, 0}); n->midiIn.push({0, (uint8_t)(0xB0 | ch), 120, 0}); } }
+          continue;
+        }
+        w.st->en = true;
+        for (int i = 0; i < s->midiOut.n; i++) {
+          MidiEv o;
+          if (!applyFilter(w.f, s->midiOut.ev[i], o)) continue;
+          n->midiIn.push(o);
+          if (w.mon && w.mon->midi.load(std::memory_order_relaxed)) w.mon->midiRing.push((uint32_t)o.st << 16 | (uint32_t)o.d1 << 8 | o.d2);
+        }
+      }
+    }
+    { uint32_t v; while (n->inject.pop(v)) n->midiIn.push({0, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v}); }
+    if (doPanic && n->kind == NodeRT::Plug)
+      for (int ch = 0; ch < 16; ch++) { n->midiIn.push({0, (uint8_t)(0xB0 | ch), 123, 0}); n->midiIn.push({0, (uint8_t)(0xB0 | ch), 120, 0}); }
+    n->midiIn.sortByFrame();
+    n->midiOut.clear();
+    switch (n->kind) {
+      case NodeRT::AudioIn:
+        for (int c = 0; c < n->nOut; c++) if (inBuf) std::memcpy(n->out[c].data(), inBuf + (size_t)c * frames, sizeof(float) * frames);
+        break;
+      case NodeRT::AudioOut:
+        for (int c = 0; c < n->nIn && c < outCh_; c++) std::memcpy(outBuf + (size_t)c * frames, n->in[c].data(), sizeof(float) * frames);
+        break;
+      case NodeRT::MidiIn: {
+        uint32_t v;
+        while (n->ring && n->ring->pop(v)) n->midiOut.push({0, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v});
+        break;
+      }
+      case NodeRT::Plug: {
+        if (!n->power.load(std::memory_order_relaxed)) { for (int c = 0; c < n->nOut; c++) std::memset(n->out[c].data(), 0, sizeof(float) * frames); break; }
+        if (n->bypass.load(std::memory_order_relaxed)) {
+          for (int c = 0; c < n->nOut; c++) {
+            if (n->nIn > 0) std::memcpy(n->out[c].data(), n->in[std::min(c, n->nIn - 1)].data(), sizeof(float) * frames);
+            else std::memset(n->out[c].data(), 0, sizeof(float) * frames);
+          }
+          n->midiOut = n->midiIn;
+          break;
+        }
+        n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, t);
+        break;
+      }
+    }
+  }
+  samples_ += frames;
+}
+
+// ---------- monitors ----------
+void Engine::monitorStart(int wireId, const std::string& kind, int lanes) {
+  auto& m = mons_[wireId];
+  if (!m) m = std::make_unique<Monitor>();
+  m->lanes = lanes;
+  if (kind == "midi") m->midi = true; else m->audio = true;
+  rebuild();
+}
+void Engine::monitorStop(int wireId, const std::string& kind) {
+  auto it = mons_.find(wireId);
+  if (it == mons_.end()) return;
+  if (kind == "midi") it->second->midi = false; else it->second->audio = false;
+}
+
+std::vector<json> Engine::drainEvents() {
+  std::vector<json> out;
+  {
+    std::lock_guard<std::mutex> l(evMx_);
+    if (!midiOut_.empty()) { out.push_back({{"event", "midi.messages"}, {"params", {{"messages", midiOut_}}}}); midiOut_.clear(); }
+  }
+  for (auto& kv : mons_) {
+    Monitor& m = *kv.second;
+    if (m.midi) {
+      json ev = json::array();
+      uint32_t v;
+      while (ev.size() < 500 && m.midiRing.pop(v)) ev.push_back({(v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF});
+      if (!ev.empty()) out.push_back({{"event", "monitor.midi"}, {"params", {{"wire", kv.first}, {"events", ev}}}});
+    }
+    if (m.audio) {
+      json cols = json::array();
+      uint32_t bin = std::max<uint32_t>(1, sr_ / 100), h = m.head.load(std::memory_order_acquire), t = m.tail.load(std::memory_order_relaxed);
+      for (; t != h; t++) {
+        const auto& c = m.cols[t % Monitor::N];
+        for (int l = 0; l < 2; l++) { m.bmn[l] = std::min(m.bmn[l], c.mn[l]); m.bmx[l] = std::max(m.bmx[l], c.mx[l]); }
+        m.binFrames += c.frames;
+        if (m.binFrames >= bin) {
+          json col = json::array();
+          for (int l = 0; l < m.lanes; l++) col.push_back({m.bmn[l], m.bmx[l]});
+          cols.push_back(col);
+          m.binFrames = 0; m.bmn[0] = m.bmn[1] = m.bmx[0] = m.bmx[1] = 0;
+        }
+      }
+      m.tail.store(t, std::memory_order_release);
+      if (!cols.empty()) out.push_back({{"event", "monitor.audio"}, {"params", {{"wire", kv.first}, {"lanes", m.lanes}, {"cols", cols}}}});
+    }
+  }
+  return out;
+}

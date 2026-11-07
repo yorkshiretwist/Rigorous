@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+Engine/build/
+App/engine/
+App/ui/
+*.log
+.DS_Store
+Thumbs.db
+# Rigorous build output
+App/ui/
+App/dist/
+Engine/build/

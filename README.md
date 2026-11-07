@@ -1,0 +1,82 @@
+# Rigorous
+
+Rigorous is a patch canvas for audio plugins, for **Windows**, **Linux** and **macOS**. Drop VST3 and CLAP plugins onto a canvas, draw wires for audio and MIDI between them and your audio interface, open each plugin's own window, and save the whole setup as a file.
+
+It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
+
+> **Version 0.0.1 is an early test build.** Windows is the most complete. The Linux and macOS builds run the engine, audio, MIDI and plugins, but **plugin windows are not available there yet** (you edit plugins from the parameter list in the side panel). See [What works on each system](#what-works-on-each-system).
+
+*AI USED*: Claude Code was used to write this app and its documentation. Please open an issue if you find errors, omissions or anything that needs clarifying.
+
+## What Rigorous does
+
+- **Hosts VST3 and CLAP plugins** (instruments and effects) on a free-form canvas. Drag them where you like.
+- **Wires for audio and MIDI.** Audio wires go from output ports to input ports; MIDI wires from your keyboards to instruments. Stereo pairs are one box you drag as a whole (or just the L or R dot), and a mono port can feed one side of a pair or both.
+- **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
+- **Plugin windows** (Windows only for now) that follow your screen scaling, including when you drag them between monitors with different scaling.
+- **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
+- **MIDI learn** for Power, Bypass, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows. When you press Learn, Rigorous shows every version of the message it received (this device or any device, this value or any value, this channel or any) and you choose.
+- **Save and open** `.rigorous` project files containing every plugin's state, position, wiring and settings. Plugins that are missing on another machine stay on the canvas as placeholders, with their wires.
+- **Auto layout, zoom and zoom to fit** to tidy a busy canvas.
+- **Scans safely.** Every plugin file is checked in a separate process, so a faulty plugin cannot crash the app.
+
+## Download
+
+Every push to this repository builds the app for all three systems. Open the repository's **Actions** tab, pick the latest run, and download the artifact for your system. Tagged versions are also published on the **Releases** page.
+
+| System | File | Install |
+| --- | --- | --- |
+| Windows | `Rigorous-<version>-windows-portable.exe` | No install: double-click it. |
+| Linux (64-bit) | `Rigorous-<version>-linux-x64.AppImage` | `chmod +x Rigorous-*.AppImage` then run it. |
+| macOS (Apple silicon and Intel) | `Rigorous-<version>-macos-arm64.zip` or `-x64.zip` | Unzip, then drag `Rigorous.app` somewhere (for example Applications). |
+
+Artifacts from the Actions tab are downloaded as a `.zip` containing the file above, so unzip that first. A few things to know:
+
+- **Windows:** the exe is not code signed, so SmartScreen warns. Choose **More info**, then **Run anyway**.
+- **macOS:** the app is not notarized. The first time, **right-click it and choose Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /path/to/Rigorous.app` once.
+- **Linux:** AppImages need FUSE. If yours does not run, try `./Rigorous-*.AppImage --appimage-extract-and-run`. You need ALSA (and PulseAudio or PipeWire for shared audio), which any desktop Linux already has.
+
+## Getting started
+
+1. **Start Rigorous.** It opens your system's default audio output and shows a **Main out** node on the canvas.
+2. **Scan for plugins.** The first run offers to scan. Rigorous looks in the standard plugin folders (listed below); use **Add folder...** to include others.
+3. **Add a plugin.** Drag one from the left list onto the canvas (or double-click it).
+4. **Wire it up.** Drag from an output port (right side of a node) to an input port (left side).
+5. **Add MIDI.** Open **Engine > Audio and MIDI settings** and tick your keyboard. It appears as a node: wire its MIDI port to an instrument's MIDI port.
+6. **Play.** Notes from the keyboard reach the instrument, and its sound reaches Main out.
+7. **Save** with Ctrl+S (Cmd+S on macOS).
+
+The full walkthrough is in the **[user guide](docs/user-guide.md)**.
+
+### Where Rigorous looks for plugins
+
+| System | VST3 | CLAP |
+| --- | --- | --- |
+| Windows | `C:\Program Files\Common Files\VST3`, `%LOCALAPPDATA%\Programs\Common\VST3` | `C:\Program Files\Common Files\CLAP`, `%LOCALAPPDATA%\Programs\Common\CLAP` |
+| macOS | `/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/VST3` | `/Library/Audio/Plug-Ins/CLAP`, `~/Library/Audio/Plug-Ins/CLAP` |
+| Linux | `~/.vst3`, `/usr/lib/vst3`, `/usr/local/lib/vst3` | `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap` |
+
+## What works on each system
+
+| | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| VST3 and CLAP plugins | yes | yes | yes |
+| Plugin windows | yes | **not yet** | **not yet** |
+| Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA | CoreAudio |
+| MIDI inputs | yes | yes (ALSA) | yes (CoreMIDI) |
+| Canvas, wires, monitors, MIDI learn, save and open | yes | yes | yes |
+| Tested by the author | yes | first test build | first test build |
+
+Not in 0.0.1 on any system: VST2, LV2 and AU plugins; sidechain and extra plugin outputs; plugin MIDI output; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo; re-reading a plugin's channel layout after it changes.
+
+## Having trouble?
+
+Open an issue on this repo with your system, the plugin's name and format, and what you did. The engine writes a log (Help > Where is the engine log?); attach it if you can.
+
+## For developers
+
+Want to build Rigorous yourself, or curious how it works? See **[developers.md](developers.md)**.
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

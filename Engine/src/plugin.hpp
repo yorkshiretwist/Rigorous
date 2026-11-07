@@ -1,0 +1,59 @@
+// The interface every hosted plugin format implements.
+#pragma once
+#include "common.hpp"
+
+struct ParamInfo {
+  std::string id;      // format specific id, as a string
+  std::string name;
+  std::string units;
+  double normalized = 0;  // 0..1
+  std::string text;       // display text for the current value
+  bool stepped = false;
+  int steps = 0;
+};
+
+struct PluginDesc {
+  std::string format;    // "vst3" | "clap"
+  std::string path;
+  std::string uid;
+  std::string name;
+  std::string vendor;
+  std::string kind;      // "Instrument" | "Effect"
+  json toJson() const { return {{"format", format}, {"path", path}, {"uid", uid}, {"name", name}, {"vendor", vendor}, {"kind", kind}}; }
+};
+
+class Plugin {
+ public:
+  virtual ~Plugin() = default;
+  // main thread
+  virtual bool prepare(double sampleRate, int maxBlock) = 0;
+  virtual std::vector<ParamInfo> params() = 0;
+  virtual std::string setParam(const std::string& id, double normalized) = 0;  // returns the display text
+  virtual std::string saveState() = 0;                  // base64 text, empty if unsupported
+  virtual bool loadState(const std::string& state) = 0;
+  virtual bool hasGui() = 0;
+  virtual bool guiOpen(HWND parent, int& w, int& h, bool& resizable) = 0;  // attach the plugin UI to a child of `parent`
+  virtual void guiSize(int w, int h) = 0;                                  // the window was resized by the user
+  virtual void guiClose() = 0;
+  // The window moved to a monitor with a different DPI: tell the plugin and return the client size it wants.
+  virtual bool guiDpi(UINT dpi, int& w, int& h) = 0;
+  // audio thread
+  virtual void process(float** in, float** out, int frames, const MidiBuf& midi, const Transport& t) = 0;
+
+  int numIn = 0, numOut = 0;               // channels on the main buses
+  bool acceptsMidi = false;
+  std::string name, vendor;
+  // Scale factor to send for a window at this DPI. A plugin that scales itself to the system DPI wants only the difference.
+#ifdef _WIN32
+  float scaleFor(UINT dpi) const { return selfScale ? dpi / (float)GetDpiForSystem() : dpi / 96.f; }
+#else
+  float scaleFor(UINT dpi) const { return dpi / 96.f; }
+#endif
+  bool selfScale = false;  // the plugin scales its own window to the screen: do not send it a scale factor
+  std::function<void(int w, int h)> requestResize;  // plugin asks for a different window size (main thread)
+};
+
+std::unique_ptr<Plugin> loadVst3(const std::string& path, const std::string& uid, std::string& err);
+std::unique_ptr<Plugin> loadClap(const std::string& path, const std::string& uid, std::string& err);
+std::vector<PluginDesc> scanVst3File(const std::string& path, std::string& err);
+std::vector<PluginDesc> scanClapFile(const std::string& path, std::string& err);

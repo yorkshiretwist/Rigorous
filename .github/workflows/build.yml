@@ -1,0 +1,135 @@
+name: rigorous-build
+
+# Every push builds Rigorous for Windows, Linux and macOS and uploads the apps as workflow artifacts
+# (Actions tab > the run > Artifacts). Pushing a tag that starts with "v" also publishes a GitHub release.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+env:
+  NODE_VERSION: 24
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false # show the errors for every platform
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            dist: dist:win
+            files: App/dist/Rigorous-*-windows-portable.exe
+          - name: Linux
+            # Pinned (not ubuntu-latest) so the app only needs glibc 2.35: a newer runner builds
+            # an engine that will not start on older distributions.
+            os: ubuntu-22.04
+            dist: dist:linux
+            files: App/dist/Rigorous-*-linux-x64.AppImage
+          - name: macOS
+            os: macos-latest
+            dist: dist:mac
+            files: App/dist/Rigorous-*-macos-*.zip
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libpulse-dev pkg-config
+
+      - name: Set the version (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: App
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      - name: Install the app's dependencies
+        working-directory: App
+        run: npm ci
+
+      - name: Build the engine
+        working-directory: App
+        env:
+          RIGOROUS_MAC_UNIVERSAL: ${{ runner.os == 'macOS' && '1' || '' }}
+        run: node scripts/build-engine.mjs
+
+      - name: Sign the engine (macOS, ad hoc)
+        if: runner.os == 'macOS'
+        run: codesign --force -s - App/engine/rigorous-engine
+
+      - name: Engine smoke test
+        run: node tests/engine-info.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+      - name: Engine plugin test (loads the bundled test CLAP plugin)
+        if: runner.os != 'macOS'
+        run: |
+          PLUGIN=$(ls Engine/build/Release/RigorousTest.clap Engine/build/RigorousTest.clap 2>/dev/null | head -1)
+          node tests/engine-clap.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PLUGIN"
+
+      - name: Package the app
+        working-directory: App
+        run: npm run ${{ matrix.dist }}
+
+      - name: Checksums
+        working-directory: App/dist
+        run: |
+          ls -la
+          for f in $(find . -maxdepth 1 -type f -name 'Rigorous-*' | sed 's|^\./||'); do (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | tee -a "SHA256SUMS-${{ matrix.name }}.txt"; done
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rigorous-${{ matrix.name }}
+          path: |
+            ${{ matrix.files }}
+            App/dist/SHA256SUMS-${{ matrix.name }}.txt
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse release.md into title + notes
+        id: parse
+        run: |
+          TITLE=$(awk '/^# /{sub(/^# /,""); print; exit}' release.md)
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          awk '
+            !skipped && /^# / { skipped=1; next }
+            skipped && !bodystarted && /^$/ { next }
+            { bodystarted=1; print }
+          ' release.md > release_body.md
+
+      - name: Download the built apps
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ steps.parse.outputs.title }}
+          body_path: release_body.md
+          generate_release_notes: true
+          files: artifacts/*/*

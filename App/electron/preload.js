@@ -1,0 +1,26 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+const listeners = [];
+ipcRenderer.on('engine:event', (e, name, params) => listeners.forEach((l) => l(name, params)));
+contextBridge.exposeInMainWorld('engine', {
+  ready: () => ipcRenderer.invoke('engine:ready'),
+  call: (method, params) => ipcRenderer.invoke('engine:call', method, params),
+  on: (fn) => { listeners.push(fn); },
+});
+
+const menuListeners = [];
+ipcRenderer.on('menu', (e, name) => menuListeners.forEach((l) => l(name)));
+contextBridge.exposeInMainWorld('host', {
+  openProject: () => ipcRenderer.invoke('file:open'),
+  openProjectPath: (p) => ipcRenderer.invoke('file:openPath', p),
+  saveProject: (p, text, saveAs) => ipcRenderer.invoke('file:save', p, text, saveAs),
+  pickFolder: () => ipcRenderer.invoke('dialog:folder'),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (s) => ipcRenderer.invoke('settings:set', s),
+  setTitle: (t) => ipcRenderer.invoke('app:setTitle', t),
+  setDirty: (d) => ipcRenderer.invoke('app:setDirty', d),
+  quit: () => ipcRenderer.invoke('app:quit'),
+  version: () => ipcRenderer.invoke('app:version'),
+  logPath: () => ipcRenderer.invoke('app:logPath'),
+  onMenu: (fn) => { menuListeners.push(fn); },
+});

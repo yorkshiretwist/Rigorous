@@ -1,0 +1,63 @@
+{
+  "name": "rigorous-app",
+  "version": "0.0.1",
+  "description": "Rigorous: a patch-canvas host for VST3 and CLAP audio plugins",
+  "private": true,
+  "author": "Chris Taylor <chris@stillbreathing.co.uk>",
+  "license": "GPL-3.0-or-later",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "sync-ui": "node scripts/sync-ui.mjs",
+    "build:engine": "node scripts/build-engine.mjs",
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "node scripts/sync-ui.mjs && electron-builder",
+    "dist:win": "node scripts/sync-ui.mjs && electron-builder --win",
+    "dist:linux": "node scripts/sync-ui.mjs && electron-builder --linux",
+    "dist:mac": "node scripts/sync-ui.mjs && electron-builder --mac --arm64 --x64"
+  },
+  "devDependencies": {
+    "electron": "^44.9.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "uk.co.stillbreathing.rigorous",
+    "productName": "Rigorous",
+    "files": [
+      "electron/**",
+      "ui/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "engine",
+        "to": "engine"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false,
+      "artifactName": "Rigorous-${version}-windows-portable.exe"
+    },
+    "npmRebuild": false,
+    "linux": {
+      "target": "AppImage",
+      "category": "AudioVideo;Audio",
+      "maintainer": "Chris Taylor <chris@stillbreathing.co.uk>",
+      "artifactName": "Rigorous-${version}-linux-x64.AppImage"
+    },
+    "mac": {
+      "target": "zip",
+      "category": "public.app-category.music",
+      "artifactName": "Rigorous-${version}-macos-${arch}.zip",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    }
+  },
+  "homepage": "https://github.com/yorkshiretwist/Rigorous",
+  "repository": "github:yorkshiretwist/Rigorous"
+}

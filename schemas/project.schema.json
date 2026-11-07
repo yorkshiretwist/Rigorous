@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rigorous project",
+  "type": "object",
+  "required": ["format", "version", "nodes", "connections"],
+  "properties": {
+    "format": { "enum": ["rigorous-project", "pluginhost-project"], "description": "pluginhost-project is the name used by early test builds; it is still accepted" },
+    "version": { "const": 1 },
+    "engine": {
+      "type": "object",
+      "properties": {
+        "audio": { "type": ["object", "null"] },
+        "midiInputs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "tempo": { "type": "number", "minimum": 20, "maximum": 300 },
+    "view": { "type": "object", "properties": { "zoom": { "type": "number" }, "scrollLeft": { "type": "number" }, "scrollTop": { "type": "number" } } },
+    "learn": { "type": "object" },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "x", "y"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "enum": ["plugin", "audio-in", "audio-out", "midi-in"] },
+          "x": { "type": "number" }, "y": { "type": "number" },
+          "format": { "enum": ["vst3", "clap"] },
+          "path": { "type": "string" }, "uid": { "type": "string" }, "title": { "type": "string" }, "name": { "type": "string" },
+          "power": { "type": "boolean" }, "bypass": { "type": "boolean" },
+          "state": { "type": "string", "description": "the plugin's own saved state (opaque)" },
+          "ports": { "type": "object" },
+          "learn": { "type": "object" }
+        }
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "a", "pa", "b", "pb", "type"],
+        "properties": {
+          "id": { "type": "integer" },
+          "a": { "type": "string" }, "pa": { "type": "array", "items": { "type": "string" } },
+          "b": { "type": "string" }, "pb": { "type": "array", "items": { "type": "string" } },
+          "type": { "enum": ["audio", "midi"] },
+          "en": { "type": "boolean" },
+          "filter": { "type": "object" },
+          "learn": { "type": "object" }
+        }
+      }
+    }
+  }
+}

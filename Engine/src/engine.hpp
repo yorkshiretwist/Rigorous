@@ -1,0 +1,161 @@
+// The audio engine: devices, the processing graph, MIDI input, wire monitors.
+#pragma once
+#include "plugin.hpp"
+#include <RtAudio.h>
+#include <RtMidi.h>
+#include <map>
+
+struct Filter {
+  int ch = 0;  // 0 = any, else 1..16
+  int lo = 0, hi = 127, tr = 0;
+  bool pc = true, cc = true, pb = true, notes = true;
+};
+
+struct MidiRing {
+  static constexpr uint32_t N = 4096;
+  std::array<uint32_t, N> buf{};
+  std::atomic<uint32_t> head{0}, tail{0};
+  void push(uint32_t v) {
+    uint32_t h = head.load(std::memory_order_relaxed);
+    if (h - tail.load(std::memory_order_acquire) >= N) return;
+    buf[h % N] = v;
+    head.store(h + 1, std::memory_order_release);
+  }
+  bool pop(uint32_t& v) {
+    uint32_t t = tail.load(std::memory_order_relaxed);
+    if (t == head.load(std::memory_order_acquire)) return false;
+    v = buf[t % N];
+    tail.store(t + 1, std::memory_order_release);
+    return true;
+  }
+};
+
+// Data a wire monitor window needs; one producer (audio thread) and one consumer (main thread).
+struct Monitor {
+  std::atomic<bool> midi{false}, audio{false};
+  MidiRing midiRing;
+  struct Col { float mn[2], mx[2]; uint32_t frames; };
+  static constexpr uint32_t N = 4096;
+  std::array<Col, N> cols{};
+  std::atomic<uint32_t> head{0}, tail{0};
+  int lanes = 1;
+  uint32_t binFrames = 0;      // main thread: frames accumulated toward the next 10 ms column
+  float bmn[2] = {0, 0}, bmx[2] = {0, 0};
+};
+
+struct NodeRT {
+  enum Kind { AudioIn, AudioOut, MidiIn, Plug } kind = Plug;
+  int id = 0;
+  std::unique_ptr<Plugin> plugin;
+  std::string midiDevice;
+  MidiRing* ring = nullptr;
+  std::atomic<bool> power{true}, bypass{false};
+  int nIn = 0, nOut = 0;
+  std::vector<std::vector<float>> in, out;
+  std::vector<float*> inPtr, outPtr;
+  MidiBuf midiIn, midiOut;
+  MidiRing inject;  // MIDI sent straight to this node (tests, panic buttons)
+  void allocate(int ni, int no, int cap) {
+    nIn = ni; nOut = no;
+    in.assign(ni, std::vector<float>(cap, 0.f));
+    out.assign(no, std::vector<float>(cap, 0.f));
+    inPtr.resize(ni); outPtr.resize(no);
+    for (int i = 0; i < ni; i++) inPtr[i] = in[i].data();
+    for (int i = 0; i < no; i++) outPtr[i] = out[i].data();
+  }
+};
+
+// Kept across graph rebuilds, so a wire fades from where it was when something else changes.
+struct WireState { float gain = 1.f; bool en = true; };
+
+struct WireRT {
+  int id = 0;
+  NodeRT *src = nullptr, *dst = nullptr;
+  bool midi = false, en = true;
+  std::vector<int> pa, pb;
+  Filter f;
+  Monitor* mon = nullptr;
+  WireState* st = nullptr;
+};
+
+struct Graph {
+  std::vector<NodeRT*> order;
+  std::vector<WireRT> wires;
+  std::vector<std::vector<int>> into;  // per entry of `order`: indices into `wires`
+};
+
+class Engine {
+ public:
+  static constexpr int CAP = 4096;
+  Engine();
+  ~Engine();
+
+  // devices (main thread)
+  json audioDevices();
+  json audioStart(const json& cfg, std::string& err);
+  void audioStop();
+  json audioStatus();
+  json midiInputs();
+  void midiSetInputs(const std::vector<std::string>& names);
+
+  // nodes and graph
+  int addPlugin(const std::string& format, const std::string& path, const std::string& uid, json& info, std::string& err);
+  void removeNode(int id);
+  Plugin* plugin(int id);
+  void setFlags(int id, const json& f);
+  void setGraph(const json& g);
+  void setTempo(double bpm) { bpm_ = bpm; }
+  void panic() { panic_ = true; }
+  bool sendMidi(int nodeId, uint8_t st, uint8_t d1, uint8_t d2) { auto it = nodes_.find(nodeId); if (it == nodes_.end()) return false; it->second->inject.push((uint32_t)st << 16 | (uint32_t)d1 << 8 | d2); return true; }
+
+  // MIDI learn and monitors
+  void setBindings(const json& b);
+  void setLearn(bool on) { learn_ = on; }
+  void monitorStart(int wireId, const std::string& kind, int lanes);
+  void monitorStop(int wireId, const std::string& kind);
+  std::vector<json> drainEvents();  // main thread, called by the timer
+
+  json describeNode(int id);
+
+ private:
+  struct Binding { std::string device; int ch; std::string type; int num; };
+  struct MidiDev { Engine* eng = nullptr; std::string name; std::unique_ptr<RtMidiIn> in; std::unique_ptr<MidiRing> ring; int nodeId = 0; };
+
+  void process(float* in, float* out, unsigned frames);
+  static int rtCallback(void* out, void* in, unsigned frames, double, RtAudioStreamStatus, void* user);
+  static void midiCallback(double, std::vector<unsigned char>* msg, void* user);
+  void onMidi(const std::string& device, MidiRing* ring, const std::vector<unsigned char>& msg);
+  void publish(Graph* g);
+  void waitAudio();
+  json nodeJson(NodeRT& n);
+  NodeRT* byRef(const json& ref);
+
+  std::unique_ptr<RtAudio> rt_;
+  bool running_ = false;
+  unsigned sr_ = 48000, block_ = 512;
+  int inCh_ = 0, outCh_ = 0;
+  std::string deviceName_, apiName_;
+  std::string lastRtError_;
+  std::map<std::string, json> apiCache_;  // ASIO cannot be probed while a stream is open, so the list is kept
+  std::atomic<double> bpm_{120.0};
+  int64_t samples_ = 0;
+  std::atomic<uint32_t> blocks_{0};
+  std::atomic<Graph*> graph_{nullptr};
+  std::vector<Graph*> retired_;
+  std::map<int, std::shared_ptr<NodeRT>> nodes_;
+  int nextId_ = 1;
+  std::vector<std::unique_ptr<MidiDev>> midiDevs_;
+  json graphJson_ = json::object();
+  std::vector<std::shared_ptr<NodeRT>> zombies_;
+  void rebuild();
+  std::map<int, std::unique_ptr<Monitor>> mons_;
+  std::map<int, WireState> wireState_;
+  std::array<float, 4096> ramp_{};
+  std::map<int, int> monLanes_;
+  std::mutex bindMx_;
+  std::shared_ptr<std::vector<Binding>> bindings_ = std::make_shared<std::vector<Binding>>();
+  std::atomic<bool> learn_{false};
+  std::atomic<bool> panic_{false};
+  std::mutex evMx_;
+  std::vector<json> midiOut_;
+};

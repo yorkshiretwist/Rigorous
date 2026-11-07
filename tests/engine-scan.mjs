@@ -1,0 +1,14 @@
+import { startEngine, defaultEngine } from './engine-client.mjs';
+const exe = process.argv[2] || defaultEngine();
+const e = startEngine(exe);
+e.on((ev, p) => { if (ev === 'scan.progress' && p.done % 25 === 0) console.log('progress', p.done, '/', p.total); });
+console.log(await e.call('engine.info'));
+const paths = await e.call('scan.defaultPaths');
+console.log(paths);
+const done = e.waitEvent('scan.done');
+await e.call('scan.start', { paths: [...paths.vst3, ...paths.clap] });
+const r = await done;
+console.log('plugins', r.plugins.length, 'failed', r.failed.length);
+console.log(r.plugins.slice(0, 5));
+console.log('failed:', r.failed.slice(0, 5));
+e.stop();

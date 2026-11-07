@@ -1,0 +1,121 @@
+# Rigorous user guide
+
+This guide walks through Rigorous from first start to a saved, wired-up rig. For what each system supports, see the table in the [README](../README.md#what-works-on-each-system).
+
+## The window
+
+- **Menu bar:** File, View, Engine and Help.
+- **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom; Panic.
+- **Left panel:** your plugins, split into Instruments and Effects, with a search box and VST3 / CLAP filters. A **Scan for plugins...** button sits at the bottom.
+- **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
+- **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI learn actions.
+- **Status bar:** what is selected, what Rigorous just did, and how many plugins and wires there are.
+
+Both side panels can be resized by dragging the thin bar between them and the canvas (double-click it to reset).
+
+## Audio and MIDI settings
+
+Open **Engine > Audio and MIDI settings** (or click the audio status in the toolbar).
+
+- **Driver:** Windows has **ASIO** (lowest delay; one program at a time) and **WASAPI** (shares the device). Linux has **Pulse** (PulseAudio and PipeWire; shares the card) and **ALSA** (direct to the hardware). macOS has **CoreAudio**.
+- **Device, sample rate, buffer size:** a smaller buffer means less delay but more risk of crackles. With ASIO the driver may use its own buffer size (set it in your interface's control panel); the toolbar shows the size in use.
+- **Use this device's inputs:** turns on an **Audio input** node for the device's input channels.
+- **MIDI inputs:** tick each keyboard or controller you want. Each appears as a node on the canvas.
+
+Click **Apply**. If the device can't be opened, the message says why.
+
+## Finding and adding plugins
+
+Click **Scan for plugins...** (left panel, or Engine > Scan for plugins). Rigorous checks the standard folders (see the README) and any you add with **Add folder...**. Each file is examined in a separate process, with a 30 second limit, so a plugin that crashes or hangs is skipped and listed under "files that failed". Files that haven't changed since the last scan are skipped; tick "Rescan every file" to check everything again.
+
+Add a plugin by dragging it from the list onto the canvas, or by double-clicking it. The plugin's inputs appear on the left of its node and its outputs on the right.
+
+## Ports and wires
+
+A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI ports are teal.
+
+- **Make a wire:** press on an output port and drag to an input port. The target turns green when the wire is allowed and red (with the reason) when it isn't. Hold the mouse over a port to see its name.
+- **Stereo pairs** sit in one box. Drag from anywhere in the box to wire both channels; drag from just the L or R dot (or its label) to wire one channel.
+- **Mono ports** can go to a mono port, to either side of a stereo pair, or to the whole pair (the mono signal is sent to both). A whole stereo pair can't go to a single mono port: wire L or R on its own.
+- **Select a wire** by clicking it or the small icon in its middle. Press **Delete** to remove the selected wire.
+
+### Wire properties
+
+Select a wire to see its properties on the right.
+
+- **Enabled:** switches the wire on and off. Audio wires fade over about 5 milliseconds, so switching during playback does not click. Switching off a MIDI wire also tells the receiving plugin to release any held notes.
+- **MIDI filters** (MIDI wires only): **MIDI channel** (any, or 1-16), **lowest and highest note** (on one line, with a keyboard below whose two handles you can drag; the arrow keys also move a focused handle, and Shift moves an octave), **transpose** (-24 to +24 semitones), and which events to **allow** (program changes, controllers, pitch bend, notes).
+- **MIDI monitor / Audio monitor:** opens a separate window. The MIDI monitor lists every event that passes along the wire (after its filters) and has Pause and Clear. The audio monitor shows the last 10 seconds of the audio as a waveform, one lane per channel.
+- **MIDI learn:** a trigger for Enable/disable.
+
+## Plugins
+
+Each plugin node has, at the top right, **Power** (turns the plugin off completely: no audio, no MIDI), **Bypass** (passes audio and MIDI straight through) and **Delete** (asks first). At the bottom right is the cog that **opens the plugin's own window** (Windows only for now).
+
+Select a plugin to see, on the right:
+
+- its **name** (type a different name to tell several copies of one plugin apart; clear it to go back to the real name),
+- its **parameters**, with a filter box and a slider for each,
+- **MIDI learn** for Power, Bypass and Open GUI.
+
+### Plugin windows (Windows)
+
+Plugin windows are ordinary windows. Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
+
+Plugin windows are not available yet on Linux and macOS.
+
+## MIDI learn
+
+Everywhere you see a **MIDI learn** table you can bind a MIDI control to an action:
+
+- **A plugin:** Power, Bypass, Open GUI.
+- **A wire:** Enable/disable.
+- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button also learns tap tempo.
+
+Press **Learn** and move a control on your controller. A window shows what arrived and every way of using it:
+
+- **This device** or **any device**,
+- **this exact value** (for a button: the value it sends when pressed) or **any value**,
+- an **Any channel** checkbox.
+
+Choose one and press **Use this trigger**. **Listen again** waits for another message; **Cancel** (or Esc) keeps whatever was bound before.
+
+Good to know:
+
+- "Any value" on an on/off action fires once when the value rises to 64 or more, so a button's press and release count as one.
+- The same message can be bound to several actions.
+- A bound message is **not** passed on to plugins (a bound note won't sound).
+- A binding to a device that isn't connected is shown in amber and doesn't fire.
+- While the Learn window is open, existing bindings are paused. MIDI clock and other background messages are ignored.
+
+## Saving and opening
+
+- **Ctrl+S** (Cmd+S) saves; **Ctrl+Shift+S** saves under a new name; **Ctrl+O** opens; **Ctrl+N** starts a new project. Rigorous asks before throwing away unsaved changes.
+- A `.rigorous` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI devices were on.
+- If a plugin isn't installed where the file expects it, it comes back as a placeholder with its wires, and a message says so. Install the plugin and open the file again.
+- Early test builds saved `.phproj` files; Rigorous still opens them.
+
+## Tidying up
+
+- **View > Auto layout** arranges the plugins left to right in signal order with room around each one and as few crossed wires as it can manage, then fits the view. It is a one-off command: you can still drag plugins afterwards. It overwrites positions you set by hand, and there is no undo yet.
+- **Zoom** with the - and + buttons (25% to 200%); **Zoom to fit** shows every plugin.
+- **Panic** (toolbar) sends "all notes off" to every plugin.
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| Ctrl/Cmd+S | Save (add Shift for Save as) |
+| Ctrl/Cmd+O | Open |
+| Ctrl/Cmd+N | New project |
+| Delete | Remove the selected wire |
+| Esc | Close a dialog or cancel MIDI learn |
+
+## Troubleshooting
+
+- **No sound:** check that a wire runs from the plugin's output to **Main out**, that neither is powered off or bypassed, and that the wire is enabled. Open an **audio monitor** on the wire to see whether sound reaches it.
+- **Delay between a key and the sound:** use a smaller buffer, and on Windows use ASIO.
+- **Crackles:** use a larger buffer, close other audio programs, and on Windows with ASIO make sure no other program is using the interface.
+- **A plugin is missing from the list:** scan again, and add its folder under Scan for plugins > Add folder. Only VST3 and CLAP plugins appear.
+- **A plugin window is the wrong size (Windows):** close it and open it again. Tell us the plugin's name in an issue.
+- **The engine stopped:** the status bar says so. Restart Rigorous and send the engine log (Help > Where is the engine log?).

@@ -1,0 +1,15 @@
+# Third-party notices
+
+Rigorous is licensed under the GNU GPL v3 or later. It includes or links the following.
+
+| Component | Licence | Use |
+| --- | --- | --- |
+| Steinberg VST 3 SDK (v3.8.1) | MIT | VST3 hosting. VST is a trademark of Steinberg Media Technologies GmbH. |
+| CLAP headers (1.2.10) | MIT | CLAP hosting. CLAP is a trademark of u-he and Bitwig. |
+| RtAudio 6.0.1 | MIT-style | Audio devices (WASAPI) |
+| RtMidi 6.0.0 | MIT-style | MIDI input |
+| nlohmann/json 3.12.0 | MIT | JSON in the engine |
+| ALSA (libasound) and libpulse | LGPL-2.1, linked dynamically on Linux | Linux audio and MIDI; provided by the system |
+| Electron | MIT | The application shell (also bundles Chromium and its own notices) |
+
+ASIO is a trademark and software of Steinberg Media Technologies GmbH. Rigorous uses the ASIO SDK files that ship inside RtAudio, under the GNU GPL v3 option of Steinberg's dual licence (the other option is Steinberg's proprietary ASIO licensing agreement). Rigorous is itself released under the GPL v3 or later with its source code available, which is what that option requires.
