@@ -3,6 +3,7 @@
 // Rigorous; the JACK driver just finds no server. (Linking libjack directly would stop the whole program from starting there.)
 #include <jack/jack.h>
 #include <dlfcn.h>
+#include <initializer_list>
 
 namespace {
 void* jackLibrary() {
