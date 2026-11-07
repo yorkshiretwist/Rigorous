@@ -78,6 +78,7 @@ jobs:
       - name: Engine plugin test (loads the bundled test CLAP plugin)
         if: runner.os != 'macOS'
         run: |
+          cmake --build Engine/build --config Release --target test-clap-plugin
           PLUGIN=$(ls Engine/build/Release/RigorousTest.clap Engine/build/RigorousTest.clap 2>/dev/null | head -1)
           node tests/engine-clap.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PLUGIN"
 

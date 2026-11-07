@@ -8,6 +8,8 @@
 #include <objbase.h>
 #include <ole2.h>
 #include <shlobj.h>
+#else
+#include <unistd.h>
 #endif
 #include <condition_variable>
 #include <deque>

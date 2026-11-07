@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(RigorousEngine VERSION 0.0.1 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX)
+  set(CMAKE_OBJCXX_STANDARD 20)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
