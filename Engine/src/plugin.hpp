@@ -38,12 +38,14 @@ class Plugin {
   // The window moved to a monitor with a different DPI: tell the plugin and return the client size it wants.
   virtual bool guiDpi(UINT dpi, int& w, int& h) = 0;
   // audio thread
-  virtual void process(float** in, float** out, int frames, const MidiBuf& midi, const Transport& t) = 0;
+  // `midiOut` is cleared by the caller; a plugin with a MIDI output adds what it plays during this block (frames are offsets in the block).
+  virtual void process(float** in, float** out, int frames, const MidiBuf& midi, MidiBuf& midiOut, const Transport& t) = 0;
 
   int numIn = 0, numOut = 0;               // output channels exposed: every output bus/port one after another, main one first
   std::vector<int> outBusEnds;             // numOut after each output bus (so the bus boundaries)
   int autoOut = 0;                         // how many of those channels belong to the buses that are on by default
   bool acceptsMidi = false;
+  bool producesMidi = false;               // the plugin has a note/event output
   std::string name, vendor;
   // Scale factor to send for a window at this DPI. A plugin that scales itself to the system DPI wants only the difference.
 #ifdef _WIN32

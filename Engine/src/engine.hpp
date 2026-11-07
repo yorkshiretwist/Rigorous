@@ -4,6 +4,7 @@
 #include <RtAudio.h>
 #include <RtMidi.h>
 #include <map>
+#include <thread>
 
 struct Filter {
   int ch = 0;  // 0 = any, else 1..16
@@ -44,11 +45,11 @@ struct Monitor {
 };
 
 struct NodeRT {
-  enum Kind { AudioIn, AudioOut, MidiIn, Plug } kind = Plug;
+  enum Kind { AudioIn, AudioOut, MidiIn, MidiOut, Plug } kind = Plug;
   int id = 0;
   std::unique_ptr<Plugin> plugin;
   std::string midiDevice;
-  MidiRing* ring = nullptr;
+  MidiRing* ring = nullptr;  // MidiIn: what the device sent; MidiOut: what is waiting to be sent to the device
   std::atomic<bool> power{true}, bypass{false};
   int nIn = 0, nOut = 0;
   std::vector<std::vector<float>> in, out;
@@ -97,6 +98,8 @@ class Engine {
   json audioStatus();
   json midiInputs();
   void midiSetInputs(const std::vector<std::string>& names);
+  json midiOutputs();
+  void midiSetOutputs(const std::vector<std::string>& names);
 
   // nodes and graph
   int addPlugin(const std::string& format, const std::string& path, const std::string& uid, json& info, std::string& err);
@@ -120,6 +123,11 @@ class Engine {
  private:
   struct Binding { std::string device; int ch; std::string type; int num; };
   struct MidiDev { Engine* eng = nullptr; std::string name; std::unique_ptr<RtMidiIn> in; std::unique_ptr<MidiRing> ring; int nodeId = 0; };
+  // A MIDI output device: the audio thread only queues messages; this thread hands them to the system.
+  struct MidiOutDev {
+    std::string name; std::unique_ptr<RtMidiOut> out; std::unique_ptr<MidiRing> ring; int nodeId = 0;
+    std::thread th; std::atomic<bool> stop{false};
+  };
 
   void process(float* in, float* out, unsigned frames);
   static int rtCallback(void* out, void* in, unsigned frames, double, RtAudioStreamStatus, void* user);
@@ -145,6 +153,7 @@ class Engine {
   std::map<int, std::shared_ptr<NodeRT>> nodes_;
   int nextId_ = 1;
   std::vector<std::unique_ptr<MidiDev>> midiDevs_;
+  std::vector<std::unique_ptr<MidiOutDev>> midiOutDevs_;
   json graphJson_ = json::object();
   std::vector<std::shared_ptr<NodeRT>> zombies_;
   void rebuild();

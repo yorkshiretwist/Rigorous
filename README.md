@@ -63,12 +63,12 @@ The full walkthrough is in the **[user guide](docs/user-guide.md)**.
 | --- | --- | --- | --- |
 | VST3 and CLAP plugins | yes | yes | yes |
 | Plugin windows | yes | **not yet** | **not yet** |
-| Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA | CoreAudio |
-| MIDI inputs | yes | yes (ALSA) | yes (CoreMIDI) |
+| Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
+| MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |
 | Canvas, wires, monitors, MIDI learn, save and open | yes | yes | yes |
 | Tested by the author | yes | first test build | first test build |
 
-Not in 0.0.1 on any system: VST2, LV2 and AU plugins; sidechain and extra plugin outputs; plugin MIDI output; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo; re-reading a plugin's channel layout after it changes.
+Not in 0.0.1 on any system: VST2, LV2 and AU plugins; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo; re-reading a plugin's channel layout after it changes.
 
 ## Having trouble?
 

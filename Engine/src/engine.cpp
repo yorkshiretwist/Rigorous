@@ -39,7 +39,7 @@ bool applyFilter(const Filter& f, const MidiEv& e, MidiEv& o) {
 }  // namespace
 
 Engine::Engine() {}
-Engine::~Engine() { audioStop(); midiSetInputs({}); }
+Engine::~Engine() { audioStop(); midiSetInputs({}); midiSetOutputs({}); }
 
 // ---------- devices ----------
 static json probeApi(RtAudio& r, RtAudio::Api api) {
@@ -67,6 +67,7 @@ json Engine::audioDevices() {
     RtAudio r(api);
     json a = probeApi(r, api);
     apiCache_[key] = a;
+    if (key == "jack" && a["devices"].empty()) continue;  // no JACK server is running: do not offer the driver
     out.push_back(a);
   }
   return out;
@@ -234,6 +235,65 @@ void Engine::onMidi(const std::string& device, MidiRing* ring, const std::vector
   if (!swallow) ring->push((uint32_t)st << 16 | (uint32_t)d1 << 8 | d2);
 }
 
+json Engine::midiOutputs() {
+  json out = json::array();
+  try {
+    RtMidiOut m(RtMidi::UNSPECIFIED, "Rigorous");
+    for (unsigned i = 0; i < m.getPortCount(); i++) out.push_back({{"name", m.getPortName(i)}});
+  } catch (...) {}
+  return out;
+}
+
+void Engine::midiSetOutputs(const std::vector<std::string>& names) {
+  // close devices that are no longer wanted (the graph is rebuilt first so the audio thread has stopped using their nodes)
+  std::vector<std::unique_ptr<MidiOutDev>> closing;
+  for (auto it = midiOutDevs_.begin(); it != midiOutDevs_.end();) {
+    if (std::find(names.begin(), names.end(), (*it)->name) == names.end()) {
+      if (nodes_.count((*it)->nodeId)) { zombies_.push_back(nodes_[(*it)->nodeId]); nodes_.erase((*it)->nodeId); }
+      closing.push_back(std::move(*it));
+      it = midiOutDevs_.erase(it);
+    } else ++it;
+  }
+  for (auto& name : names) {
+    bool have = false;
+    for (auto& d : midiOutDevs_) if (d->name == name) have = true;
+    if (have) continue;
+    try {
+      auto out = std::make_unique<RtMidiOut>(RtMidi::UNSPECIFIED, "Rigorous");
+      int port = -1;
+      for (unsigned i = 0; i < out->getPortCount(); i++) if (out->getPortName(i) == name) port = (int)i;
+      if (port < 0) { LOGF("MIDI output not found: %s", name.c_str()); continue; }
+      out->openPort((unsigned)port, "out");
+      auto d = std::make_unique<MidiOutDev>();
+      d->name = name; d->out = std::move(out); d->ring = std::make_unique<MidiRing>();
+      d->nodeId = -(1000 + nextId_++);
+      auto n = std::make_shared<NodeRT>();
+      n->kind = NodeRT::MidiOut; n->id = d->nodeId; n->midiDevice = name; n->ring = d->ring.get(); n->allocate(0, 0, 1);
+      nodes_[n->id] = n;
+      MidiOutDev* dev = d.get();
+      d->th = std::thread([dev] {
+        uint32_t v;
+        std::vector<unsigned char> msg;
+        while (!dev->stop.load()) {
+          bool any = false;
+          while (dev->ring->pop(v)) {
+            any = true;
+            uint8_t st = (uint8_t)(v >> 16);
+            msg.assign({st, (uint8_t)(v >> 8)});
+            if ((st & 0xF0) != 0xC0 && (st & 0xF0) != 0xD0) msg.push_back((uint8_t)v);
+            try { dev->out->sendMessage(&msg); } catch (...) {}
+          }
+          if (!any) plat::sleepMs(1);
+        }
+      });
+      midiOutDevs_.push_back(std::move(d));
+    } catch (std::exception& e) { LOGF("MIDI output error: %s", e.what()); }
+  }
+  rebuild();
+  zombies_.clear();
+  for (auto& d : closing) { d->stop = true; if (d->th.joinable()) d->th.join(); }
+}
+
 // ---------- nodes ----------
 json Engine::nodeJson(NodeRT& n) {
   json j = {{"nodeId", n.id}, {"numIn", n.nIn}, {"numOut", n.nOut}};
@@ -241,6 +301,7 @@ json Engine::nodeJson(NodeRT& n) {
     j["name"] = n.plugin->name;
     j["vendor"] = n.plugin->vendor;
     j["acceptsMidi"] = n.plugin->acceptsMidi;
+    j["producesMidi"] = n.plugin->producesMidi;
     j["hasGui"] = n.plugin->hasGui();
     j["inLabels"] = channelLabels(n.nIn, true);
     j["outLabels"] = channelLabels(n.nOut, false);
@@ -290,6 +351,7 @@ NodeRT* Engine::byRef(const json& ref) {
   if (s == "audio-in") return nodes_.count(-1) ? nodes_[-1].get() : nullptr;
   if (s == "audio-out") return nodes_.count(-2) ? nodes_[-2].get() : nullptr;
   if (s.rfind("midi:", 0) == 0) for (auto& d : midiDevs_) if (d->name == s.substr(5)) return nodes_[d->nodeId].get();
+  if (s.rfind("midiout:", 0) == 0) for (auto& d : midiOutDevs_) if (d->name == s.substr(8)) return nodes_[d->nodeId].get();
   return nullptr;
 }
 
@@ -456,6 +518,9 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
         while (n->ring && n->ring->pop(v)) n->midiOut.push({0, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v});
         break;
       }
+      case NodeRT::MidiOut:
+        for (int i = 0; i < n->midiIn.n && n->ring; i++) { const MidiEv& e = n->midiIn.ev[i]; if (e.st >= 0x80 && e.st < 0xF0) n->ring->push((uint32_t)e.st << 16 | (uint32_t)e.d1 << 8 | e.d2); }
+        break;
       case NodeRT::Plug: {
         if (!n->power.load(std::memory_order_relaxed)) { for (int c = 0; c < n->nOut; c++) std::memset(n->out[c].data(), 0, sizeof(float) * frames); break; }
         if (n->bypass.load(std::memory_order_relaxed)) {
@@ -466,7 +531,7 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
           n->midiOut = n->midiIn;
           break;
         }
-        n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, t);
+        n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, n->midiOut, t);
         break;
       }
     }

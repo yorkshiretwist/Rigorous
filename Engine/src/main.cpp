@@ -319,6 +319,8 @@ static json handle(const std::string& m, const json& p) {
   if (m == "audio.status") return g_engine->audioStatus();
   if (m == "midi.inputs") return g_engine->midiInputs();
   if (m == "midi.setInputs") { std::vector<std::string> n; for (auto& x : p["names"]) n.push_back(x.get<std::string>()); g_engine->midiSetInputs(n); return true; }
+  if (m == "midi.outputs") return g_engine->midiOutputs();
+  if (m == "midi.setOutputs") { std::vector<std::string> n; for (auto& x : p["names"]) n.push_back(x.get<std::string>()); g_engine->midiSetOutputs(n); return true; }
   if (m == "midi.setBindings") { g_engine->setBindings(p["bindings"]); return true; }
   if (m == "midi.setLearn") { g_engine->setLearn(p.value("on", false)); return true; }
   if (m == "plugin.sendMidi") { if (!g_engine->sendMidi(p["nodeId"], p["st"], p["d1"], p.value("d2", 0))) throw std::runtime_error("no such node"); return true; }

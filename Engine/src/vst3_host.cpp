@@ -164,6 +164,7 @@ class Vst3Plugin : public Plugin {
       if (use) { numOut += bi.channelCount; outBusEnds.push_back(numOut); if (i == 0 || (bi.flags & BusInfo::kDefaultActive)) autoOut = numOut; }
     }
     if (comp->getBusCount(kEvent, kInput) > 0) { comp->activateBus(kEvent, kInput, 0, true); acceptsMidi = true; }
+    if (comp->getBusCount(kEvent, kOutput) > 0) { comp->activateBus(kEvent, kOutput, 0, true); producesMidi = true; }
     inBus.assign(std::max(inBuses, 1), AudioBusBuffers{});
     outBus.assign(std::max(outBuses, 1), AudioBusBuffers{});
     return true;
@@ -302,7 +303,44 @@ class Vst3Plugin : public Plugin {
   void guiClose() override { view = nullptr; }
 #endif
 
-  void process(float** in, float** out, int frames, const MidiBuf& midi, const Transport& t) override {
+  // What the plugin played during the block, as MIDI messages (notes, polyphonic pressure, and the legacy controller events).
+  void collectMidiOut(MidiBuf& dst, int frames) {
+    if (!producesMidi) return;
+    int32 n = outEvents.getEventCount();
+    for (int32 i = 0; i < n; i++) {
+      Event e{};
+      if (outEvents.getEvent(i, e) != kResultOk) continue;
+      uint32_t frame = (uint32_t)std::clamp<int32>(e.sampleOffset, 0, std::max(frames - 1, 0));
+      auto vel = [](float v) { return (uint8_t)std::clamp((int)std::lround(v * 127.f), 0, 127); };
+      switch (e.type) {
+        case Event::kNoteOnEvent: {
+          // a note-on with velocity 0 would read as a note-off in MIDI, so keep it at 1
+          uint8_t v = std::max<uint8_t>(vel(e.noteOn.velocity), 1);
+          dst.push({frame, (uint8_t)(0x90 | (e.noteOn.channel & 15)), (uint8_t)(e.noteOn.pitch & 127), v});
+          break;
+        }
+        case Event::kNoteOffEvent:
+          dst.push({frame, (uint8_t)(0x80 | (e.noteOff.channel & 15)), (uint8_t)(e.noteOff.pitch & 127), vel(e.noteOff.velocity)});
+          break;
+        case Event::kPolyPressureEvent:
+          dst.push({frame, (uint8_t)(0xA0 | (e.polyPressure.channel & 15)), (uint8_t)(e.polyPressure.pitch & 127), vel(e.polyPressure.pressure)});
+          break;
+        case Event::kLegacyMIDICCOutEvent: {
+          const auto& c = e.midiCCOut;
+          uint8_t ch = (uint8_t)(c.channel & 15), v1 = (uint8_t)(c.value & 127), v2 = (uint8_t)(c.value2 & 127);
+          if (c.controlNumber < 128) dst.push({frame, (uint8_t)(0xB0 | ch), c.controlNumber, v1});
+          else if (c.controlNumber == kAfterTouch) dst.push({frame, (uint8_t)(0xD0 | ch), v1, 0});
+          else if (c.controlNumber == kPitchBend) dst.push({frame, (uint8_t)(0xE0 | ch), v1, v2});  // value = low 7 bits, value2 = high 7 bits
+          else if (c.controlNumber == kCtrlProgramChange) dst.push({frame, (uint8_t)(0xC0 | ch), v1, 0});
+          else if (c.controlNumber == kCtrlPolyPressure) dst.push({frame, (uint8_t)(0xA0 | ch), v1, v2});  // value = key, value2 = pressure
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+
+  void process(float** in, float** out, int frames, const MidiBuf& midi, MidiBuf& midiOut, const Transport& t) override {
     if (!processing) { for (int c = 0; c < numOut; c++) std::memset(out[c], 0, sizeof(float) * frames); return; }
     inEvents.clear(); outEvents.clear(); inChanges.clearQueue(); outChanges.clearQueue();
     {
@@ -356,6 +394,7 @@ class Vst3Plugin : public Plugin {
     d.inputEvents = &inEvents; d.outputEvents = &outEvents;
     d.processContext = &ctx;
     proc->process(d);
+    collectMidiOut(midiOut, frames);
   }
 
  private:

@@ -78,7 +78,29 @@ class ClapPlugin : public Plugin {
     auto* s = static_cast<ClapPlugin*>(l->ctx);
     return i < s->evCount ? &s->events[i].h : nullptr;
   }
-  static bool evPush(const clap_output_events_t*, const clap_event_header_t*) { return true; }
+  // What the plugin plays comes back as events (notes in CLAP's own dialect or raw MIDI); everything else it sends is dropped.
+  MidiBuf* midiOutCur = nullptr;
+  static bool evPush(const clap_output_events_t* l, const clap_event_header_t* h) {
+    auto* s = static_cast<ClapPlugin*>(l->ctx);
+    if (!s->midiOutCur || h->space_id != CLAP_CORE_EVENT_SPACE_ID) return true;
+    auto vel = [](double v) { return (uint8_t)std::clamp((int)std::lround(v * 127.0), 0, 127); };
+    switch (h->type) {
+      case CLAP_EVENT_NOTE_ON: case CLAP_EVENT_NOTE_OFF: case CLAP_EVENT_NOTE_CHOKE: {
+        auto* n = reinterpret_cast<const clap_event_note_t*>(h);
+        if (n->key < 0 || n->key > 127) break;  // a wildcard note has no MIDI equivalent
+        uint8_t ch = (uint8_t)(std::max<int16_t>(n->channel, 0) & 15);
+        if (h->type == CLAP_EVENT_NOTE_ON) s->midiOutCur->push({h->time, (uint8_t)(0x90 | ch), (uint8_t)n->key, std::max<uint8_t>(vel(n->velocity), 1)});
+        else s->midiOutCur->push({h->time, (uint8_t)(0x80 | ch), (uint8_t)n->key, vel(n->velocity)});
+        break;
+      }
+      case CLAP_EVENT_MIDI: {
+        auto* m = reinterpret_cast<const clap_event_midi_t*>(h);
+        if (m->data[0] >= 0x80 && m->data[0] < 0xF0) s->midiOutCur->push({h->time, m->data[0], m->data[1], m->data[2]});
+        break;
+      }
+    }
+    return true;
+  }
 
   ~ClapPlugin() override {
     if (p) {
@@ -157,6 +179,7 @@ class ClapPlugin : public Plugin {
     for (int i = 0; i < outPortCount; i++) if (i != mainOut) order.push_back(i);
     for (int i : order) if (numOut + (int)outCh[i] <= 64) { outOff[i] = numOut; numOut += (int)outCh[i]; outBusEnds.push_back(numOut); }
     autoOut = outBusEnds.empty() ? 0 : outBusEnds[0];  // CLAP has no default-on flag: only the main port is shown until the user asks for more
+    if (nports && nports->count(p, false) > 0) producesMidi = true;
     if (nports && nports->count(p, true) > 0) {
       acceptsMidi = true;
       clap_note_port_info_t ni{};
@@ -306,7 +329,7 @@ class ClapPlugin : public Plugin {
   void guiClose() override {}
 #endif
 
-  void process(float** in, float** out, int frames, const MidiBuf& midi, const Transport& t) override {
+  void process(float** in, float** out, int frames, const MidiBuf& midi, MidiBuf& midiOut, const Transport& t) override {
     if (!active) { for (int c = 0; c < numOut; c++) std::memset(out[c], 0, sizeof(float) * frames); return; }
     if (!started) { if (p->start_processing) p->start_processing(p); started = true; }
     evCount = 0;
@@ -370,7 +393,9 @@ class ClapPlugin : public Plugin {
     pr.audio_outputs_count = (uint32_t)outPortCount;
     pr.in_events = &inEvents;
     pr.out_events = &outEvents;
+    midiOutCur = producesMidi ? &midiOut : nullptr;
     clap_process_status st = p->process(p, &pr);
+    midiOutCur = nullptr;
     if (st == CLAP_PROCESS_ERROR) for (int c = 0; c < numOut; c++) std::memset(out[c], 0, sizeof(float) * frames);
   }
 };

@@ -10,6 +10,7 @@
   var T={bpm:120,taps:[]},G={learn:{}};
   var nodes=[],conns=[],cid=1,nid=1;
   var DEVS=[];                       // names of the enabled MIDI input devices
+  var DEVS_OUT=[];                   // names of the enabled MIDI output devices
   var project={path:null,dirty:false,loading:false};
   var scanData={plugins:[],failed:[]};
   var settings={};
@@ -65,7 +66,8 @@
   }
   function chList(arr,side){
     var on=arr.filter(function(p){return p.on});if(!on.length)return '';
-    return '<div class="chcount"><span>'+(side==='in'?'IN':'OUT')+'</span><span>'+on.length+' ch</span></div><div class="chs'+(on.length>4?' sc':'')+'">'+arr.map(function(p,i){return p.on?portHtml(p,side,arr,i):''}).join('')+'</div>';
+    var au=on.filter(function(p){return p.type==='audio'}).length;
+    return '<div class="chcount"><span>'+(side==='in'?'IN':'OUT')+'</span><span>'+(au?au+' ch':'MIDI')+'</span></div><div class="chs'+(on.length>4?' sc':'')+'">'+arr.map(function(p,i){return p.on?portHtml(p,side,arr,i):''}).join('')+'</div>';
   }
   var P_PWR='<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>',P_BYP='<path d="M3 12h5M16 12h5M8 12l3-4M13 8l3 4"/>',P_GUI='<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',P_DEL='<path d="M5 5l14 14M19 5L5 19"/>';
   function wbtn(n,k,label,svgp,cls){
@@ -293,7 +295,7 @@
     var osel=$('oshow');
     if(osel)osel.addEventListener('change',function(){
       var v=+osel.value;n.osh=v===n.auto?0:v;
-      n.outs.forEach(function(p,i){p.on=i<v});
+      var k=0;n.outs.forEach(function(p){if(p.type==='audio')p.on=k++<v});
       markDirty();refresh(n);
     });
     if(!n.missing)loadParams(n);
@@ -336,7 +338,9 @@
     if(info.acceptsMidi)ins.unshift({id:'m0',label:'MIDI',type:'midi',on:true});
     var lim=shown||info.autoOut||labels.length,off=[];
     labels.forEach(function(l,i){if(i>=lim)off.push(i)});
-    return {ins:ins,outs:ch('o',labels,'audio',off)};
+    var outs=ch('o',labels,'audio',off);
+    if(info.producesMidi)outs.unshift({id:'m0',label:'MIDI',type:'midi',on:true});
+    return {ins:ins,outs:outs};
   }
   function dpiSetting(desc,info,saved){
     if(saved&&saved.selfDpi!==undefined)return !!saved.selfDpi;
@@ -798,14 +802,14 @@
   function driverNote(){
     var t=engineInfo.platform==='windows'?'ASIO gives the lowest latency (choose your audio interface ASIO driver) but the driver is used by one program at a time. WASAPI shares the device with other programs and has more delay; use a larger buffer if you hear crackles. With ASIO the driver may change the buffer size: the toolbar shows the size in use.'
       :engineInfo.platform==='macos'?'CoreAudio shares your audio devices with other programs. A smaller buffer means less delay but a greater chance of crackles.'
-      :'Pulse (PulseAudio and PipeWire) shares the sound card with other programs. ALSA talks to the hardware directly and only works if nothing else is using the device. A smaller buffer means less delay but a greater chance of crackles.';
+      :'Pulse (PulseAudio and PipeWire) shares the sound card with other programs. ALSA talks to the hardware directly and only works if nothing else is using the device. JACK (listed while a JACK server is running) uses the sample rate and buffer size of the JACK server. A smaller buffer means less delay but a greater chance of crackles.';
     return '<p class="mute" style="font-size:11.5px">'+t+'</p>';
   }
   function openSettings(){
-    Promise.all([api.call('audio.devices'),api.call('midi.inputs')]).then(function(r){
-      var apis=r[0],midi=r[1],cur=Object.assign({},settings.audio||{});
+    Promise.all([api.call('audio.devices'),api.call('midi.inputs'),api.call('midi.outputs')]).then(function(r){
+      var apis=r[0],midi=r[1],midiO=r[2],cur=Object.assign({},settings.audio||{});
       if(audioState.running){cur.api=audioState.api;cur.device=audioState.device;cur.sampleRate=audioState.sampleRate;cur.bufferSize=audioState.bufferSize}
-      var d=dialog('Audio and MIDI settings',560,'<h3>Audio</h3><div class="row"><label for="sapi">Driver</label><select id="sapi"></select></div><div class="row"><label for="sdev">Device</label><select id="sdev"></select></div><div class="row"><label for="ssr">Sample rate</label><select id="ssr"></select></div><div class="row"><label for="sbuf">Buffer size</label><select id="sbuf"></select></div><div class="row"><label>Input</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="suse"> Use this device\'s inputs</label></div><p class="mute mono" id="slat" style="font-size:11.5px"></p>'+driverNote()+'<h3 style="margin-top:14px">MIDI inputs</h3><div id="smidi"></div><p class="mute" style="font-size:11.5px">Each enabled device appears as a node on the canvas.</p><p class="status-warn" id="serr" style="min-height:18px"></p>',
+      var d=dialog('Audio and MIDI settings',560,'<h3>Audio</h3><div class="row"><label for="sapi">Driver</label><select id="sapi"></select></div><div class="row"><label for="sdev">Device</label><select id="sdev"></select></div><div class="row"><label for="ssr">Sample rate</label><select id="ssr"></select></div><div class="row"><label for="sbuf">Buffer size</label><select id="sbuf"></select></div><div class="row"><label>Input</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="suse"> Use this device\'s inputs</label></div><p class="mute mono" id="slat" style="font-size:11.5px"></p>'+driverNote()+'<h3 style="margin-top:14px">MIDI inputs</h3><div id="smidi"></div><h3 style="margin-top:14px">MIDI outputs</h3><div id="smidio"></div><p class="mute" style="font-size:11.5px">Each enabled device appears as a node on the canvas.</p><p class="status-warn" id="serr" style="min-height:18px"></p>',
         [{label:'Close'},{label:'Apply',primary:true,id:'apply',action:function(dd){apply(dd)}}]);
       var sapi=$('sapi'),sdev=$('sdev'),ssr=$('ssr'),sbuf=$('sbuf'),suse=$('suse');
       apis.forEach(function(a){var o=document.createElement('option');o.value=a.api;o.textContent=a.name;sapi.appendChild(o)});
@@ -834,13 +838,18 @@
       sdev.addEventListener('change',fillRates);ssr.addEventListener('change',lat);sbuf.addEventListener('change',lat);
       fillDev();
       $('smidi').innerHTML=midi.length?midi.map(function(m,i){return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-mi="'+i+'"'+(DEVS.indexOf(m.name)>-1?' checked':'')+'> '+escapeHtml(m.name)+'</label>'}).join(''):'<p class="mute" style="font-size:12px">No MIDI input devices found.</p>';
+      $('smidio').innerHTML=midiO.length?midiO.map(function(m,i){return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-mo="'+i+'"'+(DEVS_OUT.indexOf(m.name)>-1?' checked':'')+'> '+escapeHtml(m.name)+'</label>'}).join(''):'<p class="mute" style="font-size:12px">No MIDI output devices found.</p>';
       function apply(dd){
         $('serr').textContent='';
         var cfg={api:sapi.value,device:sdev.value,sampleRate:+ssr.value,bufferSize:+sbuf.value,useInput:suse.checked};
         var names=[].slice.call(dd.el.querySelectorAll('[data-mi]')).filter(function(c){return c.checked}).map(function(c){return midi[+c.dataset.mi].name});
-        applyAudio(cfg).then(function(){return setMidi(names)}).then(function(){say('Audio and MIDI settings applied');dd.close()}).catch(function(e){$('serr').textContent=e.message});
+        var namesO=[].slice.call(dd.el.querySelectorAll('[data-mo]')).filter(function(c){return c.checked}).map(function(c){return midiO[+c.dataset.mo].name});
+        applyAudio(cfg).then(function(){return setMidi(names)}).then(function(){return setMidiOut(namesO)}).then(function(){say('Audio and MIDI settings applied');dd.close()}).catch(function(e){$('serr').textContent=e.message});
       }
     });
+  }
+  function setMidiOut(names){
+    return api.call('midi.setOutputs',{names:names}).then(function(){DEVS_OUT=names;settings.midiOutputs=names;saveSettings();ensureIo()});
   }
   function setMidi(names){
     return api.call('midi.setInputs',{names:names}).then(function(){DEVS=names;settings.midiInputs=names;saveSettings();ensureIo();pushBindings()});
@@ -865,6 +874,8 @@
     setIo('aout',audioState.running,function(){return {eid:'audio-out',t:'Main out',io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:60,ins:ch('i',ioNames('Out ',audioState.outputs),'audio'),outs:[]}});
     DEVS.forEach(function(name,i){setIo('midi:'+name,true,function(){return {eid:'midi:'+name,t:'MIDI: '+name,io:1,x:30,y:260+i*90,ins:[],outs:[{id:'m0',label:'MIDI',type:'midi',on:true}]}})});
     nodes.filter(function(n){return n.id.indexOf('midi:')===0&&DEVS.indexOf(n.id.slice(5))<0}).forEach(removeNodeUi);
+    DEVS_OUT.forEach(function(name,i){setIo('midiout:'+name,true,function(){return {eid:'midiout:'+name,t:'MIDI out: '+name,io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:260+i*90,ins:[{id:'m0',label:'MIDI',type:'midi',on:true}],outs:[]}})});
+    nodes.filter(function(n){return n.id.indexOf('midiout:')===0&&DEVS_OUT.indexOf(n.id.slice(8))<0}).forEach(removeNodeUi);
     if(nodes.length!==before){selWire=selWire&&wireById(selWire)?selWire:null}
     drawWires();
   }
@@ -948,8 +959,8 @@
   function cleanLearn(l){var o={};Object.keys(l||{}).forEach(function(k){if(l[k]&&!l[k].w)o[k]=l[k]});return o}
   function serialize(){
     var jobs=nodes.map(function(n){
-      var o={id:n.id,kind:n.io?(n.id==='ain'?'audio-in':n.id==='aout'?'audio-out':'midi-in'):'plugin',x:n.x,y:n.y,learn:cleanLearn(n.learn)};
-      if(n.io){if(n.id.indexOf('midi:')===0)o.device=n.id.slice(5);return Promise.resolve(o)}
+      var o={id:n.id,kind:n.io?(n.id==='ain'?'audio-in':n.id==='aout'?'audio-out':n.id.indexOf('midiout:')===0?'midi-out':'midi-in'):'plugin',x:n.x,y:n.y,learn:cleanLearn(n.learn)};
+      if(n.io){if(n.id.indexOf('midi:')===0)o.device=n.id.slice(5);else if(n.id.indexOf('midiout:')===0)o.device=n.id.slice(8);return Promise.resolve(o)}
       o.format=n.f;o.path=n.path;o.uid=n.uid;o.title=n.t;o.selfDpi=!!n.selfDpi;if(n.name)o.name=n.name;o.power=n.power;o.bypass=n.bypass;o.guiOpen=n.guiOpen;if(n.guiPos)o.guiPos=n.guiPos;o.ports={ins:n.ins,outs:n.outs};if(n.sh)o.chH=n.sh;if(n.osh)o.outShown=n.osh;
       if(n.missing){if(n.state)o.state=n.state;return Promise.resolve(o)}
       return api.call('plugin.getState',{nodeId:n.eid}).then(function(r){if(r.state)o.state=r.state;return o}).catch(function(){return o});
@@ -957,7 +968,7 @@
     return Promise.all(jobs).then(function(ns){
       var cs=$('canvas');
       return plain({format:'rigorous-project',version:1,
-        engine:{audio:settings.audio||null,midiInputs:DEVS},tempo:T.bpm,
+        engine:{audio:settings.audio||null,midiInputs:DEVS,midiOutputs:DEVS_OUT},tempo:T.bpm,
         view:{zoom:zoom,scrollLeft:cs.scrollLeft,scrollTop:cs.scrollTop},learn:cleanLearn(G.learn),
         nodes:ns,connections:conns.map(function(c){var o={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en,learn:cleanLearn(c.learn)};if(c.filter)o.filter=c.filter;return o})});
     });
@@ -992,6 +1003,12 @@
     return api.call('midi.inputs').then(function(avail){
       var have=avail.map(function(a){return a.name});
       return setMidi(names.filter(function(n){return have.indexOf(n)>-1}));
+    }).then(function(){
+      var namesO=(obj.engine&&obj.engine.midiOutputs)||[];
+      return api.call('midi.outputs').then(function(avail){
+        var have=avail.map(function(a){return a.name});
+        return setMidiOut(namesO.filter(function(n){return have.indexOf(n)>-1}));
+      });
     }).then(function(){
       var chain=Promise.resolve();
       saved.filter(function(n){return n.kind==='plugin'}).forEach(function(s){
@@ -1093,6 +1110,11 @@
       return api.call('midi.inputs').then(function(avail){
         var have=avail.map(function(a){return a.name}),want=(settings.midiInputs||[]).filter(function(n){return have.indexOf(n)>-1});
         return setMidi(want);
+      });
+    }).then(function(){
+      return api.call('midi.outputs').then(function(avail){
+        var have=avail.map(function(a){return a.name});
+        return setMidiOut((settings.midiOutputs||[]).filter(function(n){return have.indexOf(n)>-1}));
       });
     }).then(function(){
       ensureIo();project.dirty=false;updateTitle();inspect();drawWires();setTimeout(function(){project.dirty=false;updateTitle()},300);

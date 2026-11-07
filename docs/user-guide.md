@@ -17,10 +17,11 @@ Both side panels can be resized by dragging the thin bar between them and the ca
 
 Open **Engine > Audio and MIDI settings** (or click the audio status in the toolbar).
 
-- **Driver:** Windows has **ASIO** (lowest delay; one program at a time) and **WASAPI** (shares the device). Linux has **Pulse** (PulseAudio and PipeWire; shares the card) and **ALSA** (direct to the hardware). macOS has **CoreAudio**.
+- **Driver:** Windows has **ASIO** (lowest delay; one program at a time) and **WASAPI** (shares the device). Linux has **Pulse** (PulseAudio and PipeWire; shares the card), **ALSA** (direct to the hardware) and **JACK**. macOS has **CoreAudio**. JACK appears in the list only while a JACK server (or PipeWire's JACK service) is running. Start the server first, then open the settings; Rigorous joins it as the client "Rigorous" and connects to the device's ports, and it uses the server's sample rate and buffer size.
 - **Device, sample rate, buffer size:** a smaller buffer means less delay but more risk of crackles. With ASIO the driver may use its own buffer size (set it in your interface's control panel); the toolbar shows the size in use.
 - **Use this device's inputs:** turns on an **Audio input** node for the device's input channels.
 - **MIDI inputs:** tick each keyboard or controller you want. Each appears as a node on the canvas.
+- **MIDI outputs:** tick each synth or other device you want to send MIDI to. Each appears as a node with a MIDI input port; wire any MIDI output port to it (a keyboard, or a plugin that plays notes).
 
 Click **Apply**. If the device can't be opened, the message says why.
 
@@ -36,6 +37,7 @@ A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI por
 
 - **Make a wire:** press on an output port and drag to an input port. You can also start from an input port and drag to an output port. The target turns green when the wire is allowed and red (with the reason) when it isn't. Hold the mouse over a port to see its name.
 - **Plugins with many outputs** (for example a router with 16 stereo outputs): a plugin cannot tell Rigorous which outputs it has switched on, so Rigorous shows the outputs the plugin says are on by default (for a CLAP plugin, its main output). Select the plugin and use **Outputs shown** in the right panel to match the number set in the plugin; wires to outputs you hide are kept. The port lists scroll, and the handle at the bottom-right corner of the box makes the whole box taller or shorter.
+- **Plugins that play MIDI** (arpeggiators, sequencers, chord and note effects) have a teal **MIDI** port on the output side too. Wire it to another plugin's MIDI input or to a MIDI output device node. Plugin MIDI output carries notes, polyphonic pressure, controllers, channel pressure, pitch bend and program changes; it is switched off together with the plugin, and Bypass passes the incoming MIDI straight through.
 - **Stereo pairs** sit in one box. Drag from anywhere in the box to wire both channels; drag from just the L or R dot (or its label) to wire one channel.
 - **Mono ports** can go to a mono port, to either side of a stereo pair, or to the whole pair (the mono signal is sent to both). A whole stereo pair can't go to a single mono port: wire L or R on its own.
 - **Select a wire** by clicking it or the small icon in its middle. Press **Delete** to remove the selected wire.
@@ -92,7 +94,7 @@ Good to know:
 ## Saving and opening
 
 - **Ctrl+S** (Cmd+S) saves; **Ctrl+Shift+S** saves under a new name; **Ctrl+O** opens; **Ctrl+N** starts a new project. Rigorous asks before throwing away unsaved changes.
-- A `.rigorous` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI devices were on.
+- A `.rigorous` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI input and output devices were on.
 - If a plugin isn't installed where the file expects it, it comes back as a placeholder with its wires, and a message says so. Install the plugin and open the file again.
 - Early test builds saved `.phproj` files; Rigorous still opens them.
 
