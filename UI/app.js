@@ -277,6 +277,9 @@
     var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name"><span class="tag f-'+n.f+'">'+n.f+'</span><button class="btn" id="preset" hidden>Reset</button>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';
     if(n.missing){h+='<p class="status-warn">This plugin could not be loaded. Its wires and settings are kept when you save.</p><p class="mono mute" style="font-size:11.5px;word-break:break-all">'+escapeHtml(n.path||'')+'</p><p class="mute" style="font-size:12px">'+escapeHtml(n.error||'')+'</p>'}
     else{
+      if(n.ob&&n.ob.length>1){var cur=n.osh||n.auto;
+        h+='<h3>Outputs</h3><div class="row"><label for="oshow">Outputs shown</label><select id="oshow">'+n.ob.map(function(end,i){return '<option value="'+end+'"'+(end===cur?' selected':'')+'>'+(i+1)+(i?' outputs':' output')+' ('+end+' ch)</option>'}).join('')+'</select></div><p class="mute" style="font-size:11.5px;margin-top:0">A plugin cannot tell Rigorous which outputs it has switched on, so choose here the same number as in the plugin. Wires to hidden outputs are kept.</p>';
+      }
       h+='<h3>Parameters</h3><input type="search" id="pfilter" placeholder="Filter parameters" aria-label="Filter parameters" style="margin-bottom:6px"><div id="paramlist"><p class="mute" style="font-size:12px">Loading...</p></div>';
       h+='<h3 style="margin-top:12px">MIDI learn</h3><table>'+lrow(n,'power','Power')+lrow(n,'bypass','Bypass')+(n.gui?lrow(n,'gui','Open GUI'):'')+'</table>';
     }
@@ -287,6 +290,12 @@
     pn.addEventListener('input',function(){var v=pn.value.trim();n.name=(v===''||v===n.t)?'':pn.value;var t=els[n.id].querySelector('.n');t.textContent=dispName(n);t.title=n.name?'Plugin: '+n.t:'';pr.hidden=!n.name;$('stat').textContent='Selected: '+dispName(n);markDirty()});
     pn.addEventListener('blur',function(){if(pn.value.trim()==='')pn.value=n.t});
     pr.addEventListener('click',function(){n.name='';markDirty();refresh(n);$('pname').focus()});
+    var osel=$('oshow');
+    if(osel)osel.addEventListener('change',function(){
+      var v=+osel.value;n.osh=v===n.auto?0:v;
+      n.outs.forEach(function(p,i){p.on=i<v});
+      markDirty();refresh(n);
+    });
     if(!n.missing)loadParams(n);
   }
   function loadParams(n){
@@ -320,10 +329,14 @@
     o.power=o.power!==false;o.bypass=!!o.bypass;o.guiOpen=false;o.learn=o.learn||{};
     nodes.push(o);renderNode(o);return o;
   }
-  function pluginPorts(info){
-    var ins=ch('i',info.inLabels||[],'audio');
+  // A plugin may have many output buses (a router has up to 16 stereo ones). A host cannot be told which the plugin has switched
+  // on, so by default only the buses the plugin declares as on by default are shown; "Outputs shown" in the inspector changes it.
+  function pluginPorts(info,shown){
+    var ins=ch('i',info.inLabels||[],'audio'),labels=info.outLabels||[];
     if(info.acceptsMidi)ins.unshift({id:'m0',label:'MIDI',type:'midi',on:true});
-    return {ins:ins,outs:ch('o',info.outLabels||[],'audio')};
+    var lim=shown||info.autoOut||labels.length,off=[];
+    labels.forEach(function(l,i){if(i>=lim)off.push(i)});
+    return {ins:ins,outs:ch('o',labels,'audio',off)};
   }
   function dpiSetting(desc,info,saved){
     if(saved&&saved.selfDpi!==undefined)return !!saved.selfDpi;
@@ -333,8 +346,8 @@
   function addPlugin(desc,x,y,saved){
     var p0={format:desc.format,path:desc.path,uid:desc.uid};
     return api.call('plugin.add',p0).then(function(info){
-      var ports=pluginPorts(info),pos=x===undefined?freePos():[x,y];
-      var n=newNode({id:(saved&&saved.id)||('n'+(nid++)),eid:info.nodeId,t:info.name||desc.name,f:desc.format,gui:info.hasGui,path:desc.path,uid:desc.uid,x:Math.round(pos[0]),y:Math.round(pos[1]),ins:ports.ins,outs:ports.outs,sh:(saved&&saved.chH)||0,vendor:info.vendor||'',selfDpi:dpiSetting(desc,info,saved),
+      var ports=pluginPorts(info,saved&&saved.outShown),pos=x===undefined?freePos():[x,y];
+      var n=newNode({id:(saved&&saved.id)||('n'+(nid++)),eid:info.nodeId,t:info.name||desc.name,f:desc.format,gui:info.hasGui,path:desc.path,uid:desc.uid,x:Math.round(pos[0]),y:Math.round(pos[1]),ins:ports.ins,outs:ports.outs,sh:(saved&&saved.chH)||0,ob:info.outBusEnds||[],auto:info.autoOut||0,osh:(saved&&saved.outShown)||0,vendor:info.vendor||'',selfDpi:dpiSetting(desc,info,saved),
         name:saved&&saved.name||'',power:saved?saved.power!==false:true,bypass:saved&&saved.bypass,learn:saved&&saved.learn||{},guiPos:saved&&saved.guiPos});
       if(n.id.match(/^n\d+$/))nid=Math.max(nid,+n.id.slice(1)+1);
       if(!n.power||n.bypass)api.call('plugin.flags',{nodeId:n.eid,power:n.power,bypass:n.bypass}).catch(function(){});
@@ -937,7 +950,7 @@
     var jobs=nodes.map(function(n){
       var o={id:n.id,kind:n.io?(n.id==='ain'?'audio-in':n.id==='aout'?'audio-out':'midi-in'):'plugin',x:n.x,y:n.y,learn:cleanLearn(n.learn)};
       if(n.io){if(n.id.indexOf('midi:')===0)o.device=n.id.slice(5);return Promise.resolve(o)}
-      o.format=n.f;o.path=n.path;o.uid=n.uid;o.title=n.t;o.selfDpi=!!n.selfDpi;if(n.name)o.name=n.name;o.power=n.power;o.bypass=n.bypass;o.guiOpen=n.guiOpen;if(n.guiPos)o.guiPos=n.guiPos;o.ports={ins:n.ins,outs:n.outs};if(n.sh)o.chH=n.sh;
+      o.format=n.f;o.path=n.path;o.uid=n.uid;o.title=n.t;o.selfDpi=!!n.selfDpi;if(n.name)o.name=n.name;o.power=n.power;o.bypass=n.bypass;o.guiOpen=n.guiOpen;if(n.guiPos)o.guiPos=n.guiPos;o.ports={ins:n.ins,outs:n.outs};if(n.sh)o.chH=n.sh;if(n.osh)o.outShown=n.osh;
       if(n.missing){if(n.state)o.state=n.state;return Promise.resolve(o)}
       return api.call('plugin.getState',{nodeId:n.eid}).then(function(r){if(r.state)o.state=r.state;return o}).catch(function(){return o});
     });

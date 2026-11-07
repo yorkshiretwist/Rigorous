@@ -155,7 +155,8 @@ class ClapPlugin : public Plugin {
     std::vector<int> order;
     if (mainOut >= 0) order.push_back(mainOut);
     for (int i = 0; i < outPortCount; i++) if (i != mainOut) order.push_back(i);
-    for (int i : order) if (numOut + (int)outCh[i] <= 64) { outOff[i] = numOut; numOut += (int)outCh[i]; }
+    for (int i : order) if (numOut + (int)outCh[i] <= 64) { outOff[i] = numOut; numOut += (int)outCh[i]; outBusEnds.push_back(numOut); }
+    autoOut = outBusEnds.empty() ? 0 : outBusEnds[0];  // CLAP has no default-on flag: only the main port is shown until the user asks for more
     if (nports && nports->count(p, true) > 0) {
       acceptsMidi = true;
       clap_note_port_info_t ni{};

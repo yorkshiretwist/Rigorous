@@ -244,6 +244,8 @@ json Engine::nodeJson(NodeRT& n) {
     j["hasGui"] = n.plugin->hasGui();
     j["inLabels"] = channelLabels(n.nIn, true);
     j["outLabels"] = channelLabels(n.nOut, false);
+    j["outBusEnds"] = n.plugin->outBusEnds;
+    j["autoOut"] = n.plugin->autoOut;
   }
   return j;
 }

@@ -161,7 +161,7 @@ class Vst3Plugin : public Plugin {
       bool use = i == 0 || numOut + bi.channelCount <= 64;
       comp->activateBus(kAudio, kOutput, i, use);
       outBusCh.push_back(use ? bi.channelCount : 0);
-      if (use) numOut += bi.channelCount;
+      if (use) { numOut += bi.channelCount; outBusEnds.push_back(numOut); if (i == 0 || (bi.flags & BusInfo::kDefaultActive)) autoOut = numOut; }
     }
     if (comp->getBusCount(kEvent, kInput) > 0) { comp->activateBus(kEvent, kInput, 0, true); acceptsMidi = true; }
     inBus.assign(std::max(inBuses, 1), AudioBusBuffers{});

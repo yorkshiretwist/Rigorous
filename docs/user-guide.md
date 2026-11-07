@@ -35,7 +35,7 @@ Add a plugin by dragging it from the list onto the canvas, or by double-clicking
 A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI ports are teal.
 
 - **Make a wire:** press on an output port and drag to an input port. You can also start from an input port and drag to an output port. The target turns green when the wire is allowed and red (with the reason) when it isn't. Hold the mouse over a port to see its name.
-- **Plugins with many ports** (for example a router with 16 stereo outputs) show every output; the port lists scroll, and the handle at the bottom-right corner of the box makes the whole box taller or shorter.
+- **Plugins with many outputs** (for example a router with 16 stereo outputs): a plugin cannot tell Rigorous which outputs it has switched on, so Rigorous shows the outputs the plugin says are on by default (for a CLAP plugin, its main output). Select the plugin and use **Outputs shown** in the right panel to match the number set in the plugin; wires to outputs you hide are kept. The port lists scroll, and the handle at the bottom-right corner of the box makes the whole box taller or shorter.
 - **Stereo pairs** sit in one box. Drag from anywhere in the box to wire both channels; drag from just the L or R dot (or its label) to wire one channel.
 - **Mono ports** can go to a mono port, to either side of a stereo pair, or to the whole pair (the mono signal is sent to both). A whole stereo pair can't go to a single mono port: wire L or R on its own.
 - **Select a wire** by clicking it or the small icon in its middle. Press **Delete** to remove the selected wire.

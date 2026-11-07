@@ -40,7 +40,9 @@ class Plugin {
   // audio thread
   virtual void process(float** in, float** out, int frames, const MidiBuf& midi, const Transport& t) = 0;
 
-  int numIn = 0, numOut = 0;               // channels on the main buses
+  int numIn = 0, numOut = 0;               // output channels exposed: every output bus/port one after another, main one first
+  std::vector<int> outBusEnds;             // numOut after each output bus (so the bus boundaries)
+  int autoOut = 0;                         // how many of those channels belong to the buses that are on by default
   bool acceptsMidi = false;
   std::string name, vendor;
   // Scale factor to send for a window at this DPI. A plugin that scales itself to the system DPI wants only the difference.
