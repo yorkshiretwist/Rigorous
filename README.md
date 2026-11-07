@@ -34,7 +34,7 @@ Artifacts from the Actions tab are downloaded as a `.zip` containing the file ab
 
 - **Windows:** the exe is not code signed, so SmartScreen warns. Choose **More info**, then **Run anyway**.
 - **macOS:** the app is not notarized. The first time, **right-click it and choose Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /path/to/Rigorous.app` once.
-- **Linux:** AppImages need FUSE. If yours does not run, try `./Rigorous-*.AppImage --appimage-extract-and-run`. You need ALSA (and PulseAudio or PipeWire for shared audio), which any desktop Linux already has.
+- **Linux:** AppImages need FUSE. If yours does not run, try `./Rigorous-*.AppImage --appimage-extract-and-run`. If the window is black or the app will not start, try `RIGOROUS_NO_GPU=1 ./Rigorous-*.AppImage`, or `./Rigorous-*.AppImage --no-sandbox`. You need ALSA (and PulseAudio or PipeWire for shared audio), which any desktop Linux already has.
 
 ## Getting started
 

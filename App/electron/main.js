@@ -1,16 +1,12 @@
 // Electron main process: starts the audio engine, bridges it to the renderer, and owns files, settings and the window.
 const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 
-// AppImages run from a temporary mount, so Chromium's setuid sandbox helper cannot be used there; on Linux the
-// window only ever shows this app's own local files.
+// Linux: Chromium runs with its normal defaults (sandbox and GPU on), the same as the MIDI Toolbox app, which draws fine on the
+// same machines. These are opt-in fallbacks for systems where that fails: RIGOROUS_NO_GPU=1 turns off GPU compositing, and
+// RIGOROUS_NO_SANDBOX=1 (or --no-sandbox on the command line) is for systems that block the sandbox.
 if (process.platform === 'linux') {
-  app.commandLine.appendSwitch('no-sandbox');
-  // Some systems have an unusable /dev/shm (wrong permissions, or hidden from the app), which stops Chromium drawing at all.
-  // This makes it use the temp folder for shared memory instead.
-  app.commandLine.appendSwitch('disable-dev-shm-usage');
-  // The UI is flat 2D drawing, so GPU compositing buys nothing, and on several Linux setups (virtual machines, some Wayland
-  // and NVIDIA drivers) it leaves the window completely black. Set RIGOROUS_GPU=1 to turn it back on.
-  if (!process.env.RIGOROUS_GPU) app.disableHardwareAcceleration();
+  if (process.env.RIGOROUS_NO_SANDBOX) app.commandLine.appendSwitch('no-sandbox');
+  if (process.env.RIGOROUS_NO_GPU) app.disableHardwareAcceleration();
 }
 const path = require('node:path');
 const fs = require('node:fs');
