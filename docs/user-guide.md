@@ -6,12 +6,12 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 
 - **Menu bar:** File, View, Engine and Help.
 - **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom; Panic.
-- **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** to show just those. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
+- **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click a group's title to fold or unfold it. Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** (top left) to show just those. **Scan...** is at the top right. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
 - **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
 - **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI learn actions.
 - **Status bar:** what is selected, what Rigorous just did, and how many plugins and wires there are.
 
-Both side panels can be resized by dragging the thin bar between them and the canvas (double-click it to reset).
+Both side panels can be resized by dragging the thin bar between them and the canvas (double-click it to reset). The plugin list will not shrink below the width its top row needs.
 
 ## Audio and MIDI settings
 
@@ -34,7 +34,8 @@ Add a plugin by dragging it from the list onto the canvas, or by double-clicking
 
 A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI ports are teal.
 
-- **Make a wire:** press on an output port and drag to an input port. The target turns green when the wire is allowed and red (with the reason) when it isn't. Hold the mouse over a port to see its name.
+- **Make a wire:** press on an output port and drag to an input port. You can also start from an input port and drag to an output port. The target turns green when the wire is allowed and red (with the reason) when it isn't. Hold the mouse over a port to see its name.
+- **Plugins with many ports** (for example a router with 16 stereo outputs) show every output; the port lists scroll, and the handle at the bottom-right corner of the box makes the whole box taller or shorter.
 - **Stereo pairs** sit in one box. Drag from anywhere in the box to wire both channels; drag from just the L or R dot (or its label) to wire one channel.
 - **Mono ports** can go to a mono port, to either side of a stereo pair, or to the whole pair (the mono signal is sent to both). A whole stereo pair can't go to a single mono port: wire L or R on its own.
 - **Select a wire** by clicking it or the small icon in its middle. Press **Delete** to remove the selected wire.

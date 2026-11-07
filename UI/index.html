@@ -20,7 +20,7 @@
   </div>
   <div class="app" id="app">
     <aside class="side">
-      <label class="favonly"><input type="checkbox" id="favonly"> <span class="starico on" aria-hidden="true">&#9733;</span> Favourites only</label>
+      <div class="toprow"><label class="favonly"><input type="checkbox" id="favonly"> <span class="starico on" aria-hidden="true">&#9733;</span> Favourites only</label><button class="btn" id="scanBtn" title="Scan for plugins">Scan...</button></div>
       <div class="ptabs" id="ptabs" role="tablist" aria-label="Group plugins by">
         <button type="button" role="tab" data-t="type" aria-selected="true">Type</button><button type="button" role="tab" data-t="developer" aria-selected="false">Developer</button><button type="button" role="tab" data-t="folder" aria-selected="false">Folder</button>
       </div>
@@ -29,9 +29,7 @@
         <span class="chip on" data-f="all">All</span><span class="chip f-vst3" data-f="vst3">VST3</span><span class="chip f-clap" data-f="clap">CLAP</span>
       </div>
       <ul class="plist" id="plist"></ul>
-      <p class="mute" id="plhint" style="font-size:11.5px;margin-top:10px">Drag a plugin onto the canvas, or double-click it.</p>
-      <button class="btn" id="scanBtn" style="margin-top:6px">Scan for plugins...</button>
-    </aside>
+      <p class="mute" id="plhint" style="font-size:11.5px;margin-top:10px">Drag a plugin onto the canvas, or double-click it.</p>    </aside>
     <div class="split" id="sp1" role="separator" aria-orientation="vertical" aria-label="Resize plugin list" tabindex="0"></div>
     <div class="canvas" id="canvas"><div class="zoomer" id="zoomer"><div class="stage" id="stage"><svg class="wires" id="wires"></svg></div></div></div>
     <div class="split" id="sp2" role="separator" aria-orientation="vertical" aria-label="Resize properties panel" tabindex="0"></div>

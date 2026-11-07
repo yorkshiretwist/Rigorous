@@ -65,7 +65,7 @@
   }
   function chList(arr,side){
     var on=arr.filter(function(p){return p.on});if(!on.length)return '';
-    return '<div class="chcount"><span>'+(side==='in'?'IN':'OUT')+'</span><span>'+on.length+' ch</span></div><div class="chs'+(on.length>4?' sc':'')+'" title="'+(on.length>4?'Scroll, or drag the bottom-right corner to resize':'')+'">'+arr.map(function(p,i){return p.on?portHtml(p,side,arr,i):''}).join('')+'</div>';
+    return '<div class="chcount"><span>'+(side==='in'?'IN':'OUT')+'</span><span>'+on.length+' ch</span></div><div class="chs'+(on.length>4?' sc':'')+'">'+arr.map(function(p,i){return p.on?portHtml(p,side,arr,i):''}).join('')+'</div>';
   }
   var P_PWR='<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>',P_BYP='<path d="M3 12h5M16 12h5M8 12l3-4M13 8l3 4"/>',P_GUI='<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',P_DEL='<path d="M5 5l14 14M19 5L5 19"/>';
   function wbtn(n,k,label,svgp,cls){
@@ -84,7 +84,8 @@
     if(n.f){ft='<div class="ft">'+(n.gui&&!n.missing?'<span class="ftl">':'<span>')+(n.missing?'<span class="status-warn">Missing: not installed</span>':n.rescan?'<span class="status-warn">Rescanning channels...</span>':!n.power?'<span>Powered off</span>':n.bypass?'<span class="status-warn">Bypassed: passing through</span>':'<span class="dot"></span>Running')+'</span>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>'}
     d.innerHTML='<div class="hd"><span class="n"></span>'+(n.f?'<span class="tag f-'+n.f+'">'+n.f+'</span>':'')+btns+'</div>'+ctl+'<div class="bd"><div class="col l">'+chList(n.ins,'in')+'</div><div class="col r">'+chList(n.outs,'out')+'</div></div>'+ft;
     d.querySelector('.n').textContent=dispName(n);d.querySelector('.n').title=n.name?'Plugin: '+n.t:'';
-    if(ro)d.querySelectorAll('.chs').forEach(function(c){ro.observe(c)});
+    d.style.setProperty('--sh',(n.sh||92)+'px');
+    if(d.querySelector('.chs.sc')){var rz=document.createElement('div');rz.className='nresize';rz.title='Drag to resize this box (the port lists scroll)';d.appendChild(rz)}
   }
   function findPort(id,pid){var n=byId(id);if(!n)return null;return n.ins.concat(n.outs).filter(function(p){return p.id===pid})[0]||null}
   function pt(id,pid){
@@ -126,7 +127,7 @@
       chip.dataset.c=c.id;chip.style.left=cx+'px';chip.style.top=cy+'px';chip.innerHTML=SLID;
       chip.setAttribute('aria-label','Wire properties');chip.title='Wire properties'+(c.type==='midi'&&fsum(c.filter)?': '+fsum(c.filter):'');stage.appendChild(chip);
     });
-    if(tmp){var td=cubic(tmp.a,tmp.b,tmp.a[1],tmp.b[1]);mk('path','tmp '+tmp.t+(tmp.ps.length===2?' pair':''),td);if(tmp.ps.length===2)mk('path','div',td)}
+    if(tmp){var ta=tmp.rev?tmp.b:tmp.a,tb=tmp.rev?tmp.a:tmp.b,td=cubic(ta,tb,ta[1],tb[1]);mk('path','tmp '+tmp.t+(tmp.ps.length===2?' pair':''),td);if(tmp.ps.length===2)mk('path','div',td)}
     var wc=document.getElementById('wc');if(wc)wc.textContent=nodes.filter(function(n){return !n.io}).length+' plugins · '+conns.length+' wires';
   }
   function selectWire(id){selWire=id;selNode='';Object.keys(els).forEach(function(k){els[k].classList.remove('sel')});inspect();drawWires()}
@@ -333,7 +334,7 @@
     var p0={format:desc.format,path:desc.path,uid:desc.uid};
     return api.call('plugin.add',p0).then(function(info){
       var ports=pluginPorts(info),pos=x===undefined?freePos():[x,y];
-      var n=newNode({id:(saved&&saved.id)||('n'+(nid++)),eid:info.nodeId,t:info.name||desc.name,f:desc.format,gui:info.hasGui,path:desc.path,uid:desc.uid,x:Math.round(pos[0]),y:Math.round(pos[1]),ins:ports.ins,outs:ports.outs,vendor:info.vendor||'',selfDpi:dpiSetting(desc,info,saved),
+      var n=newNode({id:(saved&&saved.id)||('n'+(nid++)),eid:info.nodeId,t:info.name||desc.name,f:desc.format,gui:info.hasGui,path:desc.path,uid:desc.uid,x:Math.round(pos[0]),y:Math.round(pos[1]),ins:ports.ins,outs:ports.outs,sh:(saved&&saved.chH)||0,vendor:info.vendor||'',selfDpi:dpiSetting(desc,info,saved),
         name:saved&&saved.name||'',power:saved?saved.power!==false:true,bypass:saved&&saved.bypass,learn:saved&&saved.learn||{},guiPos:saved&&saved.guiPos});
       if(n.id.match(/^n\d+$/))nid=Math.max(nid,+n.id.slice(1)+1);
       if(!n.power||n.bypass)api.call('plugin.flags',{nodeId:n.eid,power:n.power,bypass:n.bypass}).catch(function(){});
@@ -461,7 +462,7 @@
       el.addEventListener('keydown',function(e){var d=e.key==='ArrowLeft'?-16:e.key==='ArrowRight'?16:0;if(d){set(cur()+sign*d);e.preventDefault()}});
       el.addEventListener('dblclick',function(){set(def)});
     }
-    split('sp1','--sw',1,140,420,210);split('sp2','--iw',-1,200,520,270);
+    split('sp1','--sw',1,236,460,250);split('sp2','--iw',-1,200,520,270);
     if(window.ResizeObserver)new ResizeObserver(function(){fit();drawWires()}).observe(cv);else window.addEventListener('resize',function(){fit();drawWires()});
     fit();
   })();
@@ -483,8 +484,10 @@
   }
   function judge(tg){
     if(!tg||tg.nd===tmp.from)return null;
-    if(tg.side!=='in')return {ok:false,msg:'Drop on an input port'};
+    if(tg.side!==(tmp.rev?'out':'in'))return {ok:false,msg:tmp.rev?'Drop on an output port':'Drop on an input port'};
     if(tg.type!==tmp.t)return {ok:false,msg:'An '+(tmp.t==='audio'?'audio':'MIDI')+' output port can only join an '+(tmp.t==='audio'?'audio':'MIDI')+' input port'};
+    if(tmp.rev&&tmp.ps.length===1&&tg.ports.length===2)return {ok:false,msg:'A stereo pair cannot join a mono port: wire L or R on its own'};
+    if(tmp.rev)return {ok:true,msg:'Release to connect '+lab(tg.nd,tg.ports)+' → '+lab(tmp.from,tmp.ps)+(tmp.ps.length===2&&tg.ports.length===1?' (mono signal to both ports)':'')};
     if(tmp.ps.length===2&&tg.kind==='dot')return {ok:false,msg:tg.inPair?'Drop on the box (not a dot) to connect '+lab(tmp.from,tmp.ps)+' as a stereo pair':'A stereo pair cannot join a mono port: wire L or R on its own'};
     var to=lab(tg.nd,tg.ports);
     return {ok:true,msg:'Release to connect '+lab(tmp.from,tmp.ps)+' \u2192 '+to+(tmp.ps.length===1&&tg.ports.length===2?' (mono signal to both ports)':'')};
@@ -500,9 +503,10 @@
     var s=stage.getBoundingClientRect();hint.style.left=((e.clientX-s.left)/zoom+16)+'px';hint.style.top=((e.clientY-s.top)/zoom+18)+'px';
   }
   function markCands(){
+    var col=tmp.rev?'.col.r':'.col.l';
     nodes.forEach(function(n){if(n.id===tmp.from)return;
-      els[n.id].querySelectorAll('.col.l .port[data-t2="'+tmp.t+'"]').forEach(function(r){if(tmp.ps.length===1||r.dataset.pair)r.classList.add('cand')});
-      if(tmp.t==='audio')els[n.id].querySelectorAll('.col.l .pgrip').forEach(function(g){g.classList.add('cand');if(tmp.ps.length===2){g.parentNode.classList.add('cand');if(g.parentNode.nextElementSibling)g.parentNode.nextElementSibling.classList.add('cand')}});
+      els[n.id].querySelectorAll(col+' .port[data-t2="'+tmp.t+'"]').forEach(function(r){if(tmp.rev||tmp.ps.length===1||r.dataset.pair)r.classList.add('cand')});
+      if(tmp.t==='audio')els[n.id].querySelectorAll(col+' .pgrip').forEach(function(g){g.classList.add('cand');if(tmp.ps.length===2){g.parentNode.classList.add('cand');if(g.parentNode.nextElementSibling)g.parentNode.nextElementSibling.classList.add('cand')}});
     });
   }
   function endWire(){
@@ -514,12 +518,14 @@
     if(wc){selectWire(+wc.dataset.c);e.preventDefault();return}
     if(wp){selectWire(+wp.getAttribute('data-c'));e.preventDefault();return}
     if(e.target.closest('.gear')||e.target.closest('.wb'))return;
+    var rzh=e.target.closest('.nresize');
+    if(rzh){var rn=byId(rzh.parentNode.dataset.id);drag={rs:rn,y0:e.clientY,h0:rn.sh||92};stage.setPointerCapture(e.pointerId);e.preventDefault();return}
     var grip=e.target.closest('.pgrip'),row=e.target.closest('.port'),hd=e.target.closest('.hd'),nd=e.target.closest('.node');
-    var isOut=row&&row.closest('.col').classList.contains('r'),onDot=!!e.target.closest('.port i,.port .lb');
-    if(nd&&row&&isOut){
+    var isOut=row&&row.closest('.col').classList.contains('r'),rev=!!row&&!isOut,onDot=!!e.target.closest('.port i,.port .lb');
+    if(nd&&row){
       var id=nd.dataset.id,ps=(!onDot&&row.dataset.pair)?row.dataset.pair.split(','):(grip&&!onDot?[grip.dataset.p,grip.dataset.p2]:[row.dataset.p]),a=pt(id,ps[0]);
       if(ps.length>1){var a2=pt(id,ps[1]);a=[a[0],(a[1]+a2[1])/2]}
-      tmp={from:id,ps:ps,t:row.dataset.t2,a:a,b:a};
+      tmp={from:id,ps:ps,t:row.dataset.t2,a:a,b:a,rev:rev};
       drag={wire:1};stage.dataset.drag=ps.length===2?'pair':'single';markCands();paint(null);say2((ps.length===2?'Stereo pair ':'Port ')+lab(id,ps),'',e);
       stage.setPointerCapture(e.pointerId);e.preventDefault();return;
     }
@@ -533,8 +539,12 @@
       if(!tg){hint.hidden=true;return}
       var l=lab(tg.nd,tg.ports),m;
       if(tg.side==='out')m=tg.kind==='pair'?'Drag to wire '+l+' together as a stereo pair':'Drag to wire '+(tg.inPair?l+' only':'port '+l);
-      else m=l+(tg.kind==='pair'?' input ports (stereo pair)':' input port');
+      else m=tg.kind==='pair'?'Drag from '+l+' (stereo pair) to an output port, or drop an output here':'Drag from input port '+l+' to an output port, or drop an output here';
       say2(m,'',e);return;
+    }
+    if(drag.rs){
+      drag.rs.sh=Math.round(Math.max(46,Math.min(1200,drag.h0+(e.clientY-drag.y0)/zoom)));
+      els[drag.rs.id].style.setProperty('--sh',drag.rs.sh+'px');drawWires();return;
     }
     if(drag.wire){
       var s=stage.getBoundingClientRect(),tg2=targetAt(e.clientX,e.clientY),j=judge(tg2);
@@ -553,12 +563,12 @@
     if(drag&&drag.wire){
       var tg=targetAt(e.clientX,e.clientY),j=judge(tg);
       if(j&&j.ok){
-        var b=tg.nd,pb=tg.ports;
-        if(!dup(tmp.from,tmp.ps,b,pb)){var c=link(tmp.from,tmp.ps,b,pb,tmp.t);selWire=c.id;selNode='';say(pb.length===2?(tmp.ps.length===1?'Mono wire created (sent to both ports of the pair)':'Stereo wire created (L+R)'):'Wire created');endWire();inspect();return}
+        var oa=tmp.rev?tg.ports:tmp.ps,ia=tmp.rev?tmp.ps:tg.ports,on=tmp.rev?tg.nd:tmp.from,inn=tmp.rev?tmp.from:tg.nd;
+        if(!dup(on,oa,inn,ia)){var c=link(on,oa,inn,ia,tmp.t);selWire=c.id;selNode='';say(ia.length===2?(oa.length===1?'Mono wire created (sent to both ports of the pair)':'Stereo wire created (L+R)'):'Wire created');endWire();inspect();return}
       }else if(j)say(j.msg);
       endWire();return;
     }
-    var had=drag;drag=null;if(had){if(had.n)markDirty();drawWires()}
+    var had=drag;drag=null;if(had){if(had.n||had.rs)markDirty();drawWires()}
   });
   document.addEventListener('keydown',function(e){
     if(e.key==='Escape')closeC();
@@ -730,7 +740,7 @@
     }
   });
   function openScan(){
-    var d=dialog('Scan for plugins',640,'<p class="mute" style="margin-top:0">Rigorous looks for VST3 and CLAP plugins in these folders. Each file is checked in a separate process, so a faulty plugin cannot crash the app.</p><div class="scanlist" id="scpaths"></div><div class="sc-def"><button class="btn" id="scadd">Add folder...</button><label for="scdef">Default paths</label><select id="scdef" aria-label="Default paths"><option value="">Add default paths...</option><option value="vst3">VST3 folders</option><option value="clap">CLAP folders</option><option value="all">All formats</option></select></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="scforce"> Rescan every file (otherwise unchanged files are skipped)</label><div class="bar" style="margin-top:10px"><b id="scbar"></b></div><p class="mute mono" id="sctxt" style="font-size:11.5px;min-height:18px;margin:6px 0 0"></p><div id="scres"></div>',[{label:'Close'},{label:'Scan',primary:true,id:'scan',action:function(){startScan($('scforce').checked)}}]);
+    var d=dialog('Scan for plugins',640,'<div class="scanlist" id="scpaths"></div><div class="sc-def"><button class="btn" id="scadd">Add folder...</button><select id="scdef" aria-label="Default paths"><option value="">Add default paths...</option><option value="vst3">VST3 folders</option><option value="clap">CLAP folders</option><option value="all">All formats</option></select></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="scforce"> Rescan every file (otherwise unchanged files are skipped)</label><div class="bar" style="margin-top:10px"><b id="scbar"></b></div><p class="mute mono" id="sctxt" style="font-size:11.5px;min-height:18px;margin:6px 0 0"></p><div id="scres"></div>',[{label:'Close'},{label:'Scan',primary:true,id:'scan',action:function(){startScan($('scforce').checked)}}]);
     scanUi=d;
     d.onclose=function(){scanUi=null};
     d.progress=function(pc,t){$('scbar').style.width=pc+'%';$('sctxt').textContent=t};
@@ -878,7 +888,15 @@
     names.forEach(function(g){
       var items=groups[g];
       items.sort(function(a,b){return a.p.name.localeCompare(b.p.name)});
-      var h=document.createElement('li');h.className='grp';h.textContent=g+' ('+items.length+')';h.title=g;ul.appendChild(h);
+      var fk=ptab+'|'+g,closed=!!(settings.folded||{})[fk];
+      var h=document.createElement('li');h.className='grp';h.title=g;h.tabIndex=0;h.setAttribute('role','button');h.setAttribute('aria-expanded',closed?'false':'true');
+      h.innerHTML='<span class="chev" aria-hidden="true"></span><span class="gname"></span><span class="gcount"></span>';
+      h.querySelector('.chev').textContent=closed?'▸':'▾';h.querySelector('.gname').textContent=g;h.querySelector('.gcount').textContent=items.length;
+      var fold=function(){var f=settings.folded=settings.folded||{};if(f[fk])delete f[fk];else f[fk]=true;saveSettings();list()};
+      h.addEventListener('click',fold);
+      h.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fold()}});
+      ul.appendChild(h);
+      if(closed)return;
       items.forEach(function(x){
         var li=document.createElement('li');li.draggable=true;li.title=x.p.name+(x.p.vendor?' — '+x.p.vendor:'')+'\n'+x.p.path;
         li.innerHTML='<button type="button" class="star" draggable="false"></button><span class="nm"></span><span class="tag f-'+x.p.format+'"></span>';
@@ -893,7 +911,7 @@
         ul.appendChild(li);
       });
     });
-    if(!ul.children.length){var e=document.createElement('li');e.className='grp';e.textContent=favOnly&&!(settings.favourites||[]).length?'No favourites yet. Click a star next to a plugin.':scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
+    if(!ul.children.length){var e=document.createElement('li');e.className='grp noop';e.textContent=favOnly&&!(settings.favourites||[]).length?'No favourites yet. Click a star next to a plugin.':scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
   }
   $('q').addEventListener('input',function(e){query=e.target.value.toLowerCase();list()});
   $('favonly').addEventListener('change',function(e){favOnly=e.target.checked;settings.favOnly=favOnly;saveSettings();list()});
@@ -919,7 +937,7 @@
     var jobs=nodes.map(function(n){
       var o={id:n.id,kind:n.io?(n.id==='ain'?'audio-in':n.id==='aout'?'audio-out':'midi-in'):'plugin',x:n.x,y:n.y,learn:cleanLearn(n.learn)};
       if(n.io){if(n.id.indexOf('midi:')===0)o.device=n.id.slice(5);return Promise.resolve(o)}
-      o.format=n.f;o.path=n.path;o.uid=n.uid;o.title=n.t;o.selfDpi=!!n.selfDpi;if(n.name)o.name=n.name;o.power=n.power;o.bypass=n.bypass;o.guiOpen=n.guiOpen;if(n.guiPos)o.guiPos=n.guiPos;o.ports={ins:n.ins,outs:n.outs};
+      o.format=n.f;o.path=n.path;o.uid=n.uid;o.title=n.t;o.selfDpi=!!n.selfDpi;if(n.name)o.name=n.name;o.power=n.power;o.bypass=n.bypass;o.guiOpen=n.guiOpen;if(n.guiPos)o.guiPos=n.guiPos;o.ports={ins:n.ins,outs:n.outs};if(n.sh)o.chH=n.sh;
       if(n.missing){if(n.state)o.state=n.state;return Promise.resolve(o)}
       return api.call('plugin.getState',{nodeId:n.eid}).then(function(r){if(r.state)o.state=r.state;return o}).catch(function(){return o});
     });

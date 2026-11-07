@@ -1,5 +1,6 @@
 // Rigorous engine: a JSON-lines protocol on stdin/stdout, a main thread that runs every request (and, on Windows,
 // the plugin windows), the audio thread inside Engine, and a child-process plugin scanner.
+#include <set>
 #include "engine.hpp"
 #include "platform.hpp"
 #ifdef _WIN32
@@ -267,8 +268,10 @@ static void scanWorker(std::vector<std::string> roots, bool force) {
   json plugins = json::array(), failed = json::array();
   {
     std::lock_guard<std::mutex> l(g_cacheMx);
-    // drop cache entries whose files are gone
-    for (auto it = g_cache.begin(); it != g_cache.end();) { if (!plat::fileExists(it.key())) it = g_cache.erase(it); else ++it; }
+    // drop cache entries whose files are gone, or that are not in any of the folders scanned this time
+    std::set<std::string> seen;
+    for (auto& it : items) seen.insert(it.path);
+    for (auto it = g_cache.begin(); it != g_cache.end();) { if (!seen.count(it.key()) || !plat::fileExists(it.key())) it = g_cache.erase(it); else ++it; }
     for (auto& kv : g_cache.items()) {
       if (kv.value().value("failed", false)) failed.push_back({{"path", kv.key()}, {"error", kv.value().value("error", "")}});
       else for (auto& p : kv.value()["plugins"]) plugins.push_back(p);

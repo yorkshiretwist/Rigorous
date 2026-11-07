@@ -57,6 +57,7 @@ class ClapPlugin : public Plugin {
   clap_host_t host{};
   int inPortCount = 0, outPortCount = 0, mainIn = -1, mainOut = -1;
   std::vector<uint32_t> inCh, outCh;
+  std::vector<int> outOff;  // where each output port's channels start in the engine's output array, -1 if not exposed
   bool useClapDialect = true, midiDialect = false;
   bool active = false, started = false, guiCreated = false;
   double sr = 48000; int maxBlock = 512;
@@ -148,7 +149,13 @@ class ClapPlugin : public Plugin {
       if (mainOut < 0 && outPortCount > 0) mainOut = 0;
     }
     numIn = mainIn >= 0 ? (int)inCh[mainIn] : 0;
-    numOut = mainOut >= 0 ? (int)outCh[mainOut] : 0;
+    // Every output port is exposed (main port first), one after another, up to the engine's 64 channels.
+    numOut = 0;
+    outOff.assign(outPortCount, -1);
+    std::vector<int> order;
+    if (mainOut >= 0) order.push_back(mainOut);
+    for (int i = 0; i < outPortCount; i++) if (i != mainOut) order.push_back(i);
+    for (int i : order) if (numOut + (int)outCh[i] <= 64) { outOff[i] = numOut; numOut += (int)outCh[i]; }
     if (nports && nports->count(p, true) > 0) {
       acceptsMidi = true;
       clap_note_port_info_t ni{};
@@ -349,7 +356,7 @@ class ClapPlugin : public Plugin {
     }
     for (int i = 0; i < outPortCount; i++) {
       outPtrs[i].assign(outCh[i], nullptr);
-      for (uint32_t c = 0; c < outCh[i]; c++) outPtrs[i][c] = i == mainOut ? out[c] : sink[ki++ % sink.size()].data();
+      for (uint32_t c = 0; c < outCh[i]; c++) outPtrs[i][c] = outOff[i] >= 0 ? out[outOff[i] + c] : sink[ki++ % sink.size()].data();
       outBufs[i] = {outPtrs[i].data(), nullptr, outCh[i], 0, 0};
     }
     clap_process_t pr{};

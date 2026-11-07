@@ -85,6 +85,7 @@ class Vst3Plugin : public Plugin {
   FUnknownPtr<IConnectionPoint> compCP, ctrlCP;
   bool ctrlIsComp = false, active = false, processing = false;
   int inBuses = 0, outBuses = 0;
+  std::vector<int> outBusCh;  // channels passed on each output bus (0 = bus left off); they follow each other in the engine's output array
   double sr = 48000; int maxBlock = 512;
   Handler handler;
   Frame frame;
@@ -153,10 +154,14 @@ class Vst3Plugin : public Plugin {
       comp->activateBus(kAudio, kInput, i, i == 0);
       if (i == 0) numIn = bi.channelCount;
     }
+    // Every output bus is switched on (a router or multi-out instrument has up to 16 stereo buses), up to the engine's 64 channels.
+    numOut = 0;
     for (int i = 0; i < outBuses; i++) {
       BusInfo bi{}; comp->getBusInfo(kAudio, kOutput, i, bi);
-      comp->activateBus(kAudio, kOutput, i, i == 0);
-      if (i == 0) numOut = bi.channelCount;
+      bool use = i == 0 || numOut + bi.channelCount <= 64;
+      comp->activateBus(kAudio, kOutput, i, use);
+      outBusCh.push_back(use ? bi.channelCount : 0);
+      if (use) numOut += bi.channelCount;
     }
     if (comp->getBusCount(kEvent, kInput) > 0) { comp->activateBus(kEvent, kInput, 0, true); acceptsMidi = true; }
     inBus.assign(std::max(inBuses, 1), AudioBusBuffers{});
@@ -340,7 +345,7 @@ class Vst3Plugin : public Plugin {
     ctx.timeSigNumerator = 4; ctx.timeSigDenominator = 4;
     ctx.projectTimeMusic = t.samples / t.sampleRate * t.bpm / 60.0;
     for (int i = 0; i < inBuses; i++) { inBus[i].numChannels = i == 0 ? numIn : 0; inBus[i].silenceFlags = 0; inBus[i].channelBuffers32 = i == 0 ? in : nullptr; }
-    for (int i = 0; i < outBuses; i++) { outBus[i].numChannels = i == 0 ? numOut : 0; outBus[i].silenceFlags = 0; outBus[i].channelBuffers32 = i == 0 ? out : nullptr; }
+    for (int i = 0, off = 0; i < outBuses; i++) { int n = outBusCh[i]; outBus[i].numChannels = n; outBus[i].silenceFlags = 0; outBus[i].channelBuffers32 = n ? out + off : nullptr; off += n; }
     ProcessData d{};
     d.processMode = kRealtime;
     d.symbolicSampleSize = kSample32;
