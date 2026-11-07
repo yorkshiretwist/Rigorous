@@ -3,7 +3,12 @@ const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 
 // AppImages run from a temporary mount, so Chromium's setuid sandbox helper cannot be used there; on Linux the
 // window only ever shows this app's own local files.
-if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('no-sandbox');
+  // The UI is flat 2D drawing, so GPU compositing buys nothing, and on several Linux setups (virtual machines, some Wayland
+  // and NVIDIA drivers) it leaves the window completely black. Set RIGOROUS_GPU=1 to turn it back on.
+  if (!process.env.RIGOROUS_GPU) app.disableHardwareAcceleration();
+}
 const path = require('node:path');
 const fs = require('node:fs');
 const readline = require('node:readline');
@@ -87,6 +92,15 @@ function createWindow() {
     // macOS needs a menu for Cmd+Q, Cmd+C and Cmd+V to work; the app draws its own menus inside the window.
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
   } else Menu.setApplicationMenu(null);
+  // Anything that goes wrong in the window is written to engine.log so a blank window can be diagnosed.
+  const note = (s) => { if (logStream) logStream.write('[window] ' + s + '
+'); };
+  win.webContents.on('did-fail-load', (e, code, desc, url) => note('did-fail-load ' + code + ' ' + desc + ' ' + url));
+  win.webContents.on('render-process-gone', (e, d) => note('render-process-gone ' + d.reason + ' ' + d.exitCode));
+  win.webContents.on('preload-error', (e, p, err) => note('preload-error ' + p + ' ' + err));
+  win.webContents.on('console-message', (e, level, message, line, src) => { if (level >= 2) note('console ' + message + ' (' + src + ':' + line + ')'); });
+  win.webContents.on('did-finish-load', () => note('loaded ' + win.webContents.getURL()));
+  app.on('child-process-gone', (e, d) => note('child-process-gone ' + d.type + ' ' + d.reason));
   win.loadFile(uiIndex());
   win.on('close', (e) => {
     if (forceQuit || !dirty) return;
