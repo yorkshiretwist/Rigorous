@@ -93,8 +93,7 @@ function createWindow() {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
   } else Menu.setApplicationMenu(null);
   // Anything that goes wrong in the window is written to engine.log so a blank window can be diagnosed.
-  const note = (s) => { if (logStream) logStream.write('[window] ' + s + '
-'); };
+  const note = (s) => { if (logStream) logStream.write('[window] ' + s + String.fromCharCode(10)); };
   win.webContents.on('did-fail-load', (e, code, desc, url) => note('did-fail-load ' + code + ' ' + desc + ' ' + url));
   win.webContents.on('render-process-gone', (e, d) => note('render-process-gone ' + d.reason + ' ' + d.exitCode));
   win.webContents.on('preload-error', (e, p, err) => note('preload-error ' + p + ' ' + err));
