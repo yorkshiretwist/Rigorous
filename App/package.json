@@ -11,10 +11,10 @@
     "sync-ui": "node scripts/sync-ui.mjs",
     "build:engine": "node scripts/build-engine.mjs",
     "test": "node --test \"test/*.test.js\"",
-    "dist": "node scripts/sync-ui.mjs && electron-builder",
-    "dist:win": "node scripts/sync-ui.mjs && electron-builder --win",
-    "dist:linux": "node scripts/sync-ui.mjs && electron-builder --linux",
-    "dist:mac": "node scripts/sync-ui.mjs && electron-builder --mac --arm64 --x64"
+    "dist": "node scripts/sync-ui.mjs && electron-builder --publish never",
+    "dist:win": "node scripts/sync-ui.mjs && electron-builder --win --publish never",
+    "dist:linux": "node scripts/sync-ui.mjs && electron-builder --linux --publish never",
+    "dist:mac": "node scripts/sync-ui.mjs && electron-builder --mac --arm64 --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^44.9.0",
