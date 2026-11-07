@@ -224,7 +224,7 @@ std::string fileStamp(const std::string& path) {
 #else
   auto t = fs::last_write_time(path, ec);
 #endif
-  return ec ? std::string() : std::to_string(t.time_since_epoch().count());
+  return ec ? std::string() : std::to_string((long long)t.time_since_epoch().count());
 }
 
 }  // namespace plat

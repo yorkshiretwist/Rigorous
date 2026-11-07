@@ -79,7 +79,8 @@ jobs:
         if: runner.os != 'macOS'
         run: |
           cmake --build Engine/build --config Release --target test-clap-plugin
-          PLUGIN=$(ls Engine/build/Release/RigorousTest.clap Engine/build/RigorousTest.clap 2>/dev/null | head -1)
+          PLUGIN=$(find Engine/build -maxdepth 2 -name RigorousTest.clap | head -1)
+          echo "Test plugin: $PLUGIN"
           node tests/engine-clap.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PLUGIN"
 
       - name: Package the app
