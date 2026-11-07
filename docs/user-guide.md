@@ -6,7 +6,7 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 
 - **Menu bar:** File, View, Engine and Help.
 - **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom; Panic.
-- **Left panel:** your plugins, split into Instruments and Effects, with a search box and VST3 / CLAP filters. A **Scan for plugins...** button sits at the bottom.
+- **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** to show just those. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
 - **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
 - **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI learn actions.
 - **Status bar:** what is selected, what Rigorous just did, and how many plugins and wires there are.
@@ -26,7 +26,7 @@ Click **Apply**. If the device can't be opened, the message says why.
 
 ## Finding and adding plugins
 
-Click **Scan for plugins...** (left panel, or Engine > Scan for plugins). Rigorous checks the standard folders (see the README) and any you add with **Add folder...**. Each file is examined in a separate process, with a 30 second limit, so a plugin that crashes or hangs is skipped and listed under "files that failed". Files that haven't changed since the last scan are skipped; tick "Rescan every file" to check everything again.
+Click **Scan for plugins...** (left panel, or Engine > Scan for plugins). Rigorous checks the standard folders (see the README) and any you add with **Add folder...**. Every folder in the list has a **Remove** button, including the standard ones. The **Default paths** drop-down puts the standard VST3 folders, the standard CLAP folders, or both, back in the list. Each file is examined in a separate process, with a 30 second limit, so a plugin that crashes or hangs is skipped and listed under "files that failed". Files that haven't changed since the last scan are skipped; tick "Rescan every file" to check everything again.
 
 Add a plugin by dragging it from the list onto the canvas, or by double-clicking it. The plugin's inputs appear on the left of its node and its outputs on the right.
 

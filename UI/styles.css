@@ -60,6 +60,20 @@ input[type=search],input[type=text],select{width:100%;background:#0e1013;border:
 .plist li:hover{background:var(--panel2)}
 .plist .grp{color:var(--mute);font:600 11px var(--body);text-transform:uppercase;letter-spacing:.08em;padding:10px 6px 2px;cursor:default}
 .plist .grp:hover{background:none}
+.plist .grp{word-break:break-all;text-transform:none;letter-spacing:.02em}
+.plist li{justify-content:flex-start}
+.plist li .nm{flex:1}
+.plist li .tag{flex:none;font-size:9.5px;padding:0 5px}
+.favonly{display:flex;gap:6px;align-items:center;font-size:12.5px;margin:0 0 8px;cursor:pointer}
+.ptabs{display:flex;gap:2px;margin:0 0 8px;border:1px solid var(--line);border-radius:5px;padding:2px;background:#0e1013}
+.ptabs button{flex:1;background:none;border:0;color:var(--mute);font:500 12px var(--body);padding:4px 6px;border-radius:3px;cursor:pointer}
+.ptabs button[aria-selected=true]{background:var(--panel2);color:var(--fg)}
+.chip.f-vst3.on{background:#8fb4ff22}.chip.f-clap.on{background:#e98bd222}
+.star{flex:none;background:none;border:0;padding:0 2px;font-size:15px;line-height:1;color:var(--mute);cursor:pointer}
+.star:hover,.starico{color:#f2c14e}
+.star.on,.starico.on{color:#f2c14e}
+.plist li .star:not(.on){opacity:.55}
+.sc-def{display:flex;gap:8px;align-items:center;margin:8px 0}.sc-def select{width:auto}
 /* canvas */
 .canvas{position:relative;overflow:auto;min-height:0;min-width:0;background-color:#0d0f13;background-image:radial-gradient(#252a33 1px,transparent 1px);background-size:20px 20px;touch-action:none}
 .zoomer{position:relative}
@@ -334,7 +348,6 @@ body{padding:0!important}
 .menu.dd div[aria-disabled=true]{opacity:.45}
 .dlg-body{padding:16px;max-height:calc(100vh - 160px);overflow:auto}
 .dlg-body .row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px;align-items:center;margin:8px 0;font-size:13px}
-.plist li .fmt{font:600 10px var(--mono);padding:1px 5px;border-radius:3px;border:1px solid var(--line);color:var(--mute)}
 .plist li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .plist li{cursor:grab}
 #paramlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:4px;padding:2px 8px;background:#14171c}

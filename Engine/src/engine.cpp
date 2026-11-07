@@ -42,6 +42,16 @@ Engine::Engine() {}
 Engine::~Engine() { audioStop(); midiSetInputs({}); }
 
 // ---------- devices ----------
+static json probeApi(RtAudio& r, RtAudio::Api api) {
+  json a = {{"api", RtAudio::getApiName(api)}, {"name", RtAudio::getApiDisplayName(api)}, {"devices", json::array()}};
+  unsigned defOut = r.getDefaultOutputDevice();
+  for (unsigned id : r.getDeviceIds()) {
+    RtAudio::DeviceInfo di = r.getDeviceInfo(id);
+    a["devices"].push_back({{"id", id}, {"name", di.name}, {"inputs", di.inputChannels}, {"outputs", di.outputChannels}, {"sampleRates", di.sampleRates}, {"preferredRate", di.preferredSampleRate}, {"isDefault", id == defOut}});
+  }
+  return a;
+}
+
 json Engine::audioDevices() {
   json out = json::array();
   std::vector<RtAudio::Api> apis;
@@ -55,12 +65,7 @@ json Engine::audioDevices() {
       continue;
     }
     RtAudio r(api);
-    json a = {{"api", key}, {"name", RtAudio::getApiDisplayName(api)}, {"devices", json::array()}};
-    unsigned defOut = r.getDefaultOutputDevice();
-    for (unsigned id : r.getDeviceIds()) {
-      RtAudio::DeviceInfo di = r.getDeviceInfo(id);
-      a["devices"].push_back({{"id", id}, {"name", di.name}, {"inputs", di.inputChannels}, {"outputs", di.outputChannels}, {"sampleRates", di.sampleRates}, {"preferredRate", di.preferredSampleRate}, {"isDefault", id == defOut}});
-    }
+    json a = probeApi(r, api);
     apiCache_[key] = a;
     out.push_back(a);
   }
@@ -87,6 +92,9 @@ json Engine::audioStart(const json& cfg, std::string& err) {
   lastRtError_.clear();
   rt_ = std::make_unique<RtAudio>(api, [this](RtAudioErrorType, const std::string& m) { lastRtError_ = m; LOGF("RtAudio: %s", m.c_str()); });
   apiName_ = RtAudio::getApiName(api);
+  // ASIO cannot be probed once its stream is open, so remember its device list now. Without this, starting on ASIO at launch
+  // (from the saved settings) left the settings dialog with no ASIO entry at all.
+  if (apiName_ == "asio") apiCache_[apiName_] = probeApi(*rt_, api);
   unsigned id = rt_->getDefaultOutputDevice();
   std::string dev = cfg.value("device", "");
   for (unsigned d : rt_->getDeviceIds()) if (!dev.empty() && rt_->getDeviceInfo(d).name == dev) id = d;

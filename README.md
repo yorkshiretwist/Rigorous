@@ -14,6 +14,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Wires for audio and MIDI.** Audio wires go from output ports to input ports; MIDI wires from your keyboards to instruments. Stereo pairs are one box you drag as a whole (or just the L or R dot), and a mono port can feed one side of a pair or both.
 - **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
 - **Plugin windows** (Windows only for now) that follow your screen scaling, including when you drag them between monitors with different scaling.
+- **A plugin list you can organise.** Group by type, developer or folder; star your favourites and show only those; coloured VST3 and CLAP tags; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
 - **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
 - **MIDI learn** for Power, Bypass, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows. When you press Learn, Rigorous shows every version of the message it received (this device or any device, this value or any value, this channel or any) and you choose.
 - **Save and open** `.rigorous` project files containing every plugin's state, position, wiring and settings. Plugins that are missing on another machine stay on the canvas as placeholders, with their wires.

@@ -704,13 +704,16 @@
   // plugin scanning
   var scanUi=null,scanning=false;
   function allScanPaths(cb){
-    api.call('scan.defaultPaths').then(function(d){cb({defaults:d.vst3.concat(d.clap),extra:(settings.scanPaths||[]).slice()})});
+    api.call('scan.defaultPaths').then(function(d){
+      var gone=settings.removedDefaults||[],all=d.vst3.map(function(x){return {path:x,format:'vst3'}}).concat(d.clap.map(function(x){return {path:x,format:'clap'}}));
+      cb({defaults:all.filter(function(x){return gone.indexOf(x.path)<0}),extra:(settings.scanPaths||[]).slice()});
+    });
   }
   function startScan(force){
     if(scanning)return;
     scanning=true;
     allScanPaths(function(p){
-      api.call('scan.start',{paths:p.defaults.concat(p.extra),force:!!force}).catch(function(e){scanning=false;say(e.message);if(scanUi)scanUi.status(e.message)});
+      api.call('scan.start',{paths:p.defaults.map(function(x){return x.path}).concat(p.extra),force:!!force}).catch(function(e){scanning=false;say(e.message);if(scanUi)scanUi.status(e.message)});
     });
     say('Scanning for plugins...');
   }
@@ -727,7 +730,7 @@
     }
   });
   function openScan(){
-    var d=dialog('Scan for plugins',640,'<p class="mute" style="margin-top:0">Rigorous looks for VST3 and CLAP plugins in these folders. Each file is checked in a separate process, so a faulty plugin cannot crash the app.</p><div class="scanlist" id="scpaths"></div><div style="margin:8px 0"><button class="btn" id="scadd">Add folder...</button></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="scforce"> Rescan every file (otherwise unchanged files are skipped)</label><div class="bar" style="margin-top:10px"><b id="scbar"></b></div><p class="mute mono" id="sctxt" style="font-size:11.5px;min-height:18px;margin:6px 0 0"></p><div id="scres"></div>',[{label:'Close'},{label:'Scan',primary:true,id:'scan',action:function(){startScan($('scforce').checked)}}]);
+    var d=dialog('Scan for plugins',640,'<p class="mute" style="margin-top:0">Rigorous looks for VST3 and CLAP plugins in these folders. Each file is checked in a separate process, so a faulty plugin cannot crash the app.</p><div class="scanlist" id="scpaths"></div><div class="sc-def"><button class="btn" id="scadd">Add folder...</button><label for="scdef">Default paths</label><select id="scdef" aria-label="Default paths"><option value="">Add default paths...</option><option value="vst3">VST3 folders</option><option value="clap">CLAP folders</option><option value="all">All formats</option></select></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="scforce"> Rescan every file (otherwise unchanged files are skipped)</label><div class="bar" style="margin-top:10px"><b id="scbar"></b></div><p class="mute mono" id="sctxt" style="font-size:11.5px;min-height:18px;margin:6px 0 0"></p><div id="scres"></div>',[{label:'Close'},{label:'Scan',primary:true,id:'scan',action:function(){startScan($('scforce').checked)}}]);
     scanUi=d;
     d.onclose=function(){scanUi=null};
     d.progress=function(pc,t){$('scbar').style.width=pc+'%';$('sctxt').textContent=t};
@@ -738,11 +741,20 @@
       $('scres').innerHTML='<p style="margin:8px 0 4px"><b>'+scanData.plugins.length+'</b> plugins found'+(f.length?', <span class="status-warn">'+f.length+' files could not be read</span>':'')+'.</p>'+(f.length?'<details><summary class="mute" style="cursor:pointer;font-size:12px">Show the files that failed</summary><div class="scanlist">'+f.map(function(x){return '<div><span>'+escapeHtml(x.path)+'</span><span class="mute">'+escapeHtml(x.error)+'</span></div>'}).join('')+'</div></details>':'');
     }
     function paths(){allScanPaths(function(p){
-      $('scpaths').innerHTML=p.defaults.map(function(x){return '<div><span>'+escapeHtml(x)+'</span><span class="mute">default</span></div>'}).concat(p.extra.map(function(x,i){return '<div><span>'+escapeHtml(x)+'</span><button class="btn" data-rm="'+i+'">Remove</button></div>'})).join('');
+      $('scpaths').innerHTML=p.defaults.map(function(x,i){return '<div><span><span class="tag f-'+x.format+'">'+x.format+'</span> '+escapeHtml(x.path)+'</span><button class="btn" data-rd="'+i+'" aria-label="Remove '+escapeHtml(x.path)+'">Remove</button></div>'}).concat(p.extra.map(function(x,i){return '<div><span>'+escapeHtml(x)+'</span><button class="btn" data-rm="'+i+'" aria-label="Remove '+escapeHtml(x)+'">Remove</button></div>'})).join('')||'<div><span class="mute">No folders. Use Add folder or Default paths.</span></div>';
       $('scpaths').querySelectorAll('[data-rm]').forEach(function(b){b.addEventListener('click',function(){settings.scanPaths.splice(+b.dataset.rm,1);saveSettings();paths()})});
+      $('scpaths').querySelectorAll('[data-rd]').forEach(function(b){b.addEventListener('click',function(){var x=p.defaults[+b.dataset.rd];settings.removedDefaults=(settings.removedDefaults||[]).concat([x.path]);saveSettings();paths()})});
     })}
     paths();summary();
     $('scadd').addEventListener('click',function(){host.pickFolder().then(function(f){if(!f)return;settings.scanPaths=settings.scanPaths||[];if(settings.scanPaths.indexOf(f)<0)settings.scanPaths.push(f);saveSettings();paths()})});
+    $('scdef').addEventListener('change',function(e){
+      var which=e.target.value;e.target.value='';if(!which)return;
+      api.call('scan.defaultPaths').then(function(df){
+        var want=(which==='all'?df.vst3.concat(df.clap):df[which]),gone=settings.removedDefaults||[],back=want.filter(function(x){return gone.indexOf(x)>-1});
+        settings.removedDefaults=gone.filter(function(x){return want.indexOf(x)<0});saveSettings();
+        d.status(back.length?'Added '+back.length+' default folder'+(back.length===1?'':'s')+'.':'Those default folders are already in the list.');paths();
+      });
+    });
     if(scanning)d.progress(0,'Scanning...');
   }
   $('scanBtn').addEventListener('click',openScan);
@@ -835,25 +847,59 @@
   }
 
   // ---------- plugin list ----------
-  var filt='all',query='';
+  var filt='all',query='',ptab='type',favOnly=false;
+  function favKey(p){return p.format+'|'+(p.uid||p.path)}
+  function isFav(p){return (settings.favourites||[]).indexOf(favKey(p))>-1}
+  function toggleFav(p){var f=settings.favourites=settings.favourites||[],k=favKey(p),i=f.indexOf(k);if(i<0)f.push(k);else f.splice(i,1);saveSettings();list()}
+  function dirOf(p){var bs=String.fromCharCode(92),s=String(p.path||'');while(s.length>1&&(s.slice(-1)==='/'||s.slice(-1)===bs))s=s.slice(0,-1);var i=Math.max(s.lastIndexOf(bs),s.lastIndexOf('/'));return i>0?s.slice(0,i):s}
+  // Which group a plugin goes under, for each tab.
+  var GROUPERS={
+    type:function(p){return p.kind==='Effect'?'Effects':'Instruments'},
+    developer:function(p){return (p.vendor||'').trim()||'Unknown developer'},
+    folder:function(p){return dirOf(p)||'Unknown folder'}
+  };
+  function syncPane(){
+    $('favonly').checked=favOnly;
+    document.querySelectorAll('#ptabs button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.t===ptab?'true':'false')});
+  }
   function list(){
     var ul=$('plist');ul.innerHTML='';
-    ['Instrument','Effect'].forEach(function(k){
-      var items=scanData.plugins.map(function(p,i){return {p:p,i:i}}).filter(function(x){return x.p.kind===k&&(filt==='all'||x.p.format===filt)&&(!query||(x.p.name+' '+x.p.vendor).toLowerCase().indexOf(query)>-1)});
+    var groups={},names=[];
+    scanData.plugins.forEach(function(p,i){
+      if(filt!=='all'&&p.format!==filt)return;
+      if(query&&(p.name+' '+p.vendor).toLowerCase().indexOf(query)<0)return;
+      if(favOnly&&!isFav(p))return;
+      var g=GROUPERS[ptab](p);
+      if(!groups[g]){groups[g]=[];names.push(g)}
+      groups[g].push({p:p,i:i});
+    });
+    if(ptab==='type')names.sort(function(a,b){return a==='Instruments'?-1:b==='Instruments'?1:0});
+    else names.sort(function(a,b){return /^Unknown /.test(a)-/^Unknown /.test(b)||a.toLowerCase().localeCompare(b.toLowerCase())});
+    names.forEach(function(g){
+      var items=groups[g];
       items.sort(function(a,b){return a.p.name.localeCompare(b.p.name)});
-      if(!items.length)return;
-      var g=document.createElement('li');g.className='grp';g.textContent=k+'s ('+items.length+')';ul.appendChild(g);
+      var h=document.createElement('li');h.className='grp';h.textContent=g+' ('+items.length+')';h.title=g;ul.appendChild(h);
       items.forEach(function(x){
         var li=document.createElement('li');li.draggable=true;li.title=x.p.name+(x.p.vendor?' — '+x.p.vendor:'')+'\n'+x.p.path;
-        li.innerHTML='<span class="nm"></span><span class="fmt"></span>';li.querySelector('.nm').textContent=x.p.name;li.querySelector('.fmt').textContent=x.p.format.toUpperCase();
+        li.innerHTML='<button type="button" class="star" draggable="false"></button><span class="nm"></span><span class="tag f-'+x.p.format+'"></span>';
+        li.querySelector('.nm').textContent=x.p.name;li.querySelector('.tag').textContent=x.p.format;
+        var st=li.querySelector('.star'),fav=isFav(x.p);
+        st.textContent=fav?'\u2605':'\u2606';st.classList.toggle('on',fav);st.setAttribute('aria-pressed',fav?'true':'false');
+        st.setAttribute('aria-label',(fav?'Remove ':'Add ')+x.p.name+(fav?' from favourites':' to favourites'));st.title=fav?'Remove from favourites':'Add to favourites';
+        st.addEventListener('click',function(e){e.stopPropagation();toggleFav(x.p)});
+        st.addEventListener('dblclick',function(e){e.stopPropagation()});
         li.addEventListener('dragstart',function(e){e.dataTransfer.setData('text/plain',String(x.i));e.dataTransfer.effectAllowed='copy'});
         li.addEventListener('dblclick',function(){addPlugin(x.p).then(function(n){if(n){selNode=n.id;selWire=null;inspect();drawWires()}})});
         ul.appendChild(li);
       });
     });
-    if(!ul.children.length){var e=document.createElement('li');e.className='grp';e.textContent=scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
+    if(!ul.children.length){var e=document.createElement('li');e.className='grp';e.textContent=favOnly&&!(settings.favourites||[]).length?'No favourites yet. Click a star next to a plugin.':scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
   }
   $('q').addEventListener('input',function(e){query=e.target.value.toLowerCase();list()});
+  $('favonly').addEventListener('change',function(e){favOnly=e.target.checked;settings.favOnly=favOnly;saveSettings();list()});
+  $('ptabs').addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;ptab=b.dataset.t;settings.pluginTab=ptab;saveSettings();syncPane();list();
+  });
   $('chips').addEventListener('click',function(e){
     var c=e.target.closest('.chip');if(!c)return;filt=c.dataset.f;
     document.querySelectorAll('#chips .chip').forEach(function(x){x.classList.toggle('on',x===c)});list();
@@ -1006,7 +1052,7 @@
   function boot(){
     say('Starting the audio engine...');
     api.ready().then(function(){return host.getSettings()}).then(function(s){
-      settings=s||{};
+      settings=s||{};ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
       return api.call('engine.info').then(function(i){engineInfo=i}).then(function(){return api.call('scan.list')});
     }).then(function(d){
       scanData=d;list();
