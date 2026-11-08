@@ -51,7 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libpulse-dev libjack-jackd2-dev pkg-config
+          sudo apt-get install -y libasound2-dev libpulse-dev libjack-jackd2-dev libx11-dev xvfb x11-utils pkg-config
 
       - name: Set the version (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -92,6 +92,10 @@ jobs:
           cp -r "$(find Engine/build/VST3 -maxdepth 2 -name RigorousMidiTestVst3.vst3 | head -1)" midi-test-plugins/
           ls -R midi-test-plugins | head -20
           node tests/engine-midi-out.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PWD/midi-test-plugins"
+
+      - name: Plugin windows test (Linux, X11 on a virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node tests/engine-gui-x11.mjs App/engine/rigorous-engine "$PWD/midi-test-plugins"
 
       - name: JACK test (a JACK server with the dummy driver)
         if: runner.os == 'Linux'

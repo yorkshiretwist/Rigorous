@@ -17,6 +17,9 @@
 #include "pluginterfaces/base/ipluginbase.h"
 #include <cmath>
 #include <cstring>
+#ifdef __linux__
+#include "runloop.hpp"
+#endif
 
 using namespace Steinberg;
 using namespace Steinberg::Vst;
@@ -62,15 +65,39 @@ class Handler : public IComponentHandler {
   uint32 PLUGIN_API release() override { return 1; }
 };
 
-class Frame : public IPlugFrame {
+// The window's frame. On Linux it is also the run loop: a plugin window has no event loop of its own there, so the plugin asks
+// the host (through the frame) to watch file descriptors and run timers for it.
+class Frame : public IPlugFrame
+#ifdef __linux__
+    , public Linux::IRunLoop
+#endif
+{
  public:
   Vst3Plugin* owner = nullptr;
   tresult PLUGIN_API resizeView(IPlugView* view, ViewRect* r) override;
   tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
-    if (FUnknownPrivate::iidEqual(iid, IPlugFrame::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) { *obj = this; return kResultOk; }
+    if (FUnknownPrivate::iidEqual(iid, IPlugFrame::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) { *obj = static_cast<IPlugFrame*>(this); return kResultOk; }
+#ifdef __linux__
+    if (FUnknownPrivate::iidEqual(iid, Linux::IRunLoop::iid)) { *obj = static_cast<Linux::IRunLoop*>(this); return kResultOk; }
+#endif
     *obj = nullptr;
     return kNoInterface;
   }
+#ifdef __linux__
+  tresult PLUGIN_API registerEventHandler(Linux::IEventHandler* h, Linux::FileDescriptor fd) override {
+    if (!h) return kInvalidArgument;
+    runloop::addFd(this, h, fd, POLLIN, [h](int f, int) { h->onFDIsSet(f); });
+    return kResultTrue;
+  }
+  tresult PLUGIN_API unregisterEventHandler(Linux::IEventHandler* h) override { runloop::removeFdsOf(h); return kResultTrue; }
+  tresult PLUGIN_API registerTimer(Linux::ITimerHandler* h, Linux::TimerInterval ms) override {
+    if (!h) return kInvalidArgument;
+    runloop::addTimer(this, h, (int)ms, [h](int) { h->onTimer(); });
+    return kResultTrue;
+  }
+  tresult PLUGIN_API unregisterTimer(Linux::ITimerHandler* h) override { runloop::removeTimersOf(h); return kResultTrue; }
+  void dropAll() { runloop::removeGroup(this); }
+#endif
   uint32 PLUGIN_API addRef() override { return 1; }
   uint32 PLUGIN_API release() override { return 1; }
 };
@@ -294,6 +321,40 @@ class Vst3Plugin : public Plugin {
     view = nullptr;
   }
 
+#elif defined(__linux__)
+  // The window is an X11 window made by the host; the plugin attaches to it by its window id.
+  bool hasGui() override {
+    if (!ctrl) return false;
+    if (view) return true;
+    IPtr<IPlugView> v = owned(ctrl->createView(ViewType::kEditor));
+    return v && v->isPlatformTypeSupported(kPlatformTypeX11EmbedWindowID) == kResultTrue;
+  }
+  bool guiOpen(HWND parent, int& w, int& h, bool& resizable) override {
+    if (!ctrl) return false;
+    if (!view) view = owned(ctrl->createView(ViewType::kEditor));
+    if (!view || view->isPlatformTypeSupported(kPlatformTypeX11EmbedWindowID) != kResultTrue) return false;
+    view->setFrame(&frame);  // before attached(): the plugin gets its run loop from the frame
+    ViewRect r{};
+    if (view->getSize(&r) != kResultOk) { r.right = 640; r.bottom = 480; }
+    w = r.getWidth(); h = r.getHeight();
+    resizable = view->canResize() == kResultTrue;
+    LOGF("gui %s: size %dx%d resizable=%d", name.c_str(), w, h, (int)resizable);
+    return view->attached(parent, kPlatformTypeX11EmbedWindowID) == kResultOk;
+  }
+  void guiSize(int w, int h) override {
+    if (!view) return;
+    ViewRect r{0, 0, w, h};
+    view->checkSizeConstraint(&r);
+    view->onSize(&r);
+  }
+  bool guiDpi(UINT, int&, int&) override { return false; }
+  void guiClose() override {
+    if (!view) return;
+    view->removed();
+    view->setFrame(nullptr);
+    view = nullptr;
+    frame.dropAll();
+  }
 #else
   // Plugin windows are not available on this platform yet.
   bool hasGui() override { return false; }

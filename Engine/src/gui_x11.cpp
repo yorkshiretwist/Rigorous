@@ -1,0 +1,162 @@
+#ifdef __linux__
+#include "gui_x11.hpp"
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <climits>
+#include <map>
+
+namespace x11gui {
+
+std::function<void(int nodeId, int x, int y)> onClosed;
+
+namespace {
+
+struct Win {
+  int nodeId = 0;
+  Window win = 0;
+  Plugin* p = nullptr;
+  bool resizable = false;
+  int w = 0, h = 0;  // the size the plugin last knew about
+};
+
+Display* g_dpy = nullptr;
+Atom g_wmProtocols = 0, g_wmDelete = 0, g_netWmName = 0, g_utf8 = 0;
+std::map<int, Win> g_wins;
+
+// A failed request (for example on a window that is already gone) must not end the engine, which Xlib's default would.
+int xError(Display*, XErrorEvent* e) {
+  LOGF("X11 error: request %d, code %d", (int)e->request_code, (int)e->error_code);
+  return 0;
+}
+
+bool ensureDisplay(std::string& err) {
+  if (g_dpy) return true;
+  g_dpy = XOpenDisplay(nullptr);
+  if (!g_dpy) { err = "Plugin windows need a graphical session: there is no X11 display to open them on."; return false; }
+  XSetErrorHandler(xError);
+  g_wmProtocols = XInternAtom(g_dpy, "WM_PROTOCOLS", False);
+  g_wmDelete = XInternAtom(g_dpy, "WM_DELETE_WINDOW", False);
+  g_netWmName = XInternAtom(g_dpy, "_NET_WM_NAME", False);
+  g_utf8 = XInternAtom(g_dpy, "UTF8_STRING", False);
+  return true;
+}
+
+// A window the user cannot resize says so in its hints, so the window manager leaves it at the size the plugin asked for.
+void setHints(Window win, int w, int h, bool resizable, int x, int y, bool place) {
+  XSizeHints sh{};
+  sh.flags = PSize;
+  sh.width = w; sh.height = h;
+  if (place) { sh.flags |= USPosition | PPosition; sh.x = x; sh.y = y; }
+  if (resizable) { sh.flags |= PMinSize; sh.min_width = 100; sh.min_height = 60; }
+  else { sh.flags |= PMinSize | PMaxSize; sh.min_width = sh.max_width = w; sh.min_height = sh.max_height = h; }
+  XSetWMNormalHints(g_dpy, win, &sh);
+}
+
+void screenPosition(Window win, int& x, int& y) {
+  Window child;
+  x = y = 0;
+  XTranslateCoordinates(g_dpy, win, DefaultRootWindow(g_dpy), 0, 0, &x, &y, &child);
+}
+
+Win* byWindow(Window w) {
+  for (auto& kv : g_wins) if (kv.second.win == w) return &kv.second;
+  return nullptr;
+}
+
+}  // namespace
+
+bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, std::string& err) {
+  auto it = g_wins.find(nodeId);
+  if (it != g_wins.end()) { XMapRaised(g_dpy, it->second.win); XFlush(g_dpy); return true; }
+  if (!ensureDisplay(err)) return false;
+  int screen = DefaultScreen(g_dpy);
+  Window win = XCreateSimpleWindow(g_dpy, RootWindow(g_dpy, screen), x == INT_MIN ? 0 : x, y == INT_MIN ? 0 : y, 400, 300, 0, BlackPixel(g_dpy, screen), BlackPixel(g_dpy, screen));
+  if (!win) { err = "cannot create a window"; return false; }
+  XStoreName(g_dpy, win, title.c_str());
+  XChangeProperty(g_dpy, win, g_netWmName, g_utf8, 8, PropModeReplace, reinterpret_cast<const unsigned char*>(title.data()), (int)title.size());
+  XSetWMProtocols(g_dpy, win, &g_wmDelete, 1);
+  XSelectInput(g_dpy, win, StructureNotifyMask);
+  XSync(g_dpy, False);  // the plugin has its own connection: the window has to exist on the server before it is handed over
+  int w = 400, h = 300;
+  bool resizable = false;
+  if (!p->guiOpen(reinterpret_cast<HWND>(static_cast<uintptr_t>(win)), w, h, resizable)) {
+    XDestroyWindow(g_dpy, win);
+    XFlush(g_dpy);
+    err = "the plugin could not open its window";
+    return false;
+  }
+  setHints(win, w, h, resizable, x, y, x != INT_MIN && y != INT_MIN);
+  XResizeWindow(g_dpy, win, (unsigned)w, (unsigned)h);
+  Win entry;
+  entry.nodeId = nodeId; entry.win = win; entry.p = p; entry.resizable = resizable; entry.w = w; entry.h = h;
+  g_wins[nodeId] = entry;
+  p->requestResize = [nodeId](int cw, int ch) {
+    auto f = g_wins.find(nodeId);
+    if (f == g_wins.end()) return;
+    setHints(f->second.win, cw, ch, f->second.resizable, 0, 0, false);
+    XResizeWindow(g_dpy, f->second.win, (unsigned)cw, (unsigned)ch);
+    XFlush(g_dpy);
+  };
+  XMapRaised(g_dpy, win);
+  XFlush(g_dpy);
+  return true;
+}
+
+void close(int nodeId, bool notify) {
+  auto it = g_wins.find(nodeId);
+  if (it == g_wins.end()) return;
+  Win w = it->second;
+  int x = 0, y = 0;
+  screenPosition(w.win, x, y);
+  g_wins.erase(it);
+  w.p->requestResize = nullptr;
+  w.p->guiClose();  // the plugin detaches before its parent window goes
+  XDestroyWindow(g_dpy, w.win);
+  XFlush(g_dpy);
+  if (notify && onClosed) onClosed(nodeId, x, y);
+}
+
+void closeAll() {
+  std::vector<int> ids;
+  for (auto& kv : g_wins) ids.push_back(kv.first);
+  for (int id : ids) close(id, true);
+}
+
+int connectionFd() { return g_dpy ? ConnectionNumber(g_dpy) : -1; }
+
+void processEvents() {
+  if (!g_dpy) return;
+  while (XPending(g_dpy)) {
+    XEvent e;
+    XNextEvent(g_dpy, &e);
+    switch (e.type) {
+      case ClientMessage:
+        // the close button of the window manager's frame
+        if (e.xclient.message_type == g_wmProtocols && (Atom)e.xclient.data.l[0] == g_wmDelete)
+          if (Win* w = byWindow(e.xclient.window)) close(w->nodeId, true);
+        break;
+      case DestroyNotify:
+        // the window was destroyed from outside: forget it (the plugin is told so it lets go of it)
+        if (Win* w = byWindow(e.xdestroywindow.window)) {
+          int id = w->nodeId;
+          Plugin* p = w->p;
+          g_wins.erase(id);
+          p->requestResize = nullptr;
+          p->guiClose();
+          if (onClosed) onClosed(id, 0, 0);
+        }
+        break;
+      case ConfigureNotify:
+        if (Win* w = byWindow(e.xconfigure.window)) {
+          int nw = e.xconfigure.width, nh = e.xconfigure.height;
+          if (w->resizable && (nw != w->w || nh != w->h)) { w->w = nw; w->h = nh; w->p->guiSize(nw, nh); }
+          else { w->w = nw; w->h = nh; }
+        }
+        break;
+    }
+  }
+}
+
+}  // namespace x11gui
+#endif

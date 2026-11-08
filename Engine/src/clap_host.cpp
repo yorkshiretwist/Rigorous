@@ -4,6 +4,9 @@
 #include <clap/clap.h>
 #include <cmath>
 #include <cstring>
+#ifdef __linux__
+#include "runloop.hpp"
+#endif
 
 namespace {
 
@@ -45,6 +48,22 @@ bool hasFeature(const clap_plugin_descriptor_t* d, const char* f) {
 class ClapPlugin;
 ClapPlugin* self(const clap_host_t* h);
 
+#ifdef __linux__
+short toPoll(clap_posix_fd_flags_t f) {
+  short r = 0;
+  if (f & CLAP_POSIX_FD_READ) r |= POLLIN;
+  if (f & CLAP_POSIX_FD_WRITE) r |= POLLOUT;
+  return r;
+}
+clap_posix_fd_flags_t toClapFlags(int rev) {
+  clap_posix_fd_flags_t f = 0;
+  if (rev & (POLLIN | POLLHUP)) f |= CLAP_POSIX_FD_READ;
+  if (rev & POLLOUT) f |= CLAP_POSIX_FD_WRITE;
+  if (rev & (POLLERR | POLLNVAL)) f |= CLAP_POSIX_FD_ERROR;
+  return f;
+}
+#endif
+
 class ClapPlugin : public Plugin {
  public:
   Module mod;
@@ -72,6 +91,20 @@ class ClapPlugin : public Plugin {
   clap_event_transport_t transport{};
   clap_input_events_t inEvents{};
   clap_output_events_t outEvents{};
+#ifdef __linux__
+  // Timers and descriptors the plugin asked the host to watch (the main loop calls them back through here).
+  const clap_plugin_timer_support_t* timerExt = nullptr;
+  const clap_plugin_posix_fd_support_t* fdExt = nullptr;
+  bool extsLooked = false;
+  void lookExts() {
+    if (extsLooked || !p) return;
+    extsLooked = true;
+    timerExt = static_cast<const clap_plugin_timer_support_t*>(p->get_extension(p, CLAP_EXT_TIMER_SUPPORT));
+    fdExt = static_cast<const clap_plugin_posix_fd_support_t*>(p->get_extension(p, CLAP_EXT_POSIX_FD_SUPPORT));
+  }
+  void onTimer(clap_id id) { lookExts(); if (timerExt && timerExt->on_timer) timerExt->on_timer(p, id); }
+  void onFd(int fd, int revents) { lookExts(); if (fdExt && fdExt->on_fd) fdExt->on_fd(p, fd, toClapFlags(revents)); }
+#endif
 
   static uint32_t evSize(const clap_input_events_t* l) { return static_cast<ClapPlugin*>(l->ctx)->evCount; }
   static const clap_event_header_t* evGet(const clap_input_events_t* l, uint32_t i) {
@@ -103,6 +136,9 @@ class ClapPlugin : public Plugin {
   }
 
   ~ClapPlugin() override {
+#ifdef __linux__
+    runloop::removeGroup(this);
+#endif
     if (p) {
       if (guiCreated) guiClose();
       if (started && p->stop_processing) p->stop_processing(p);
@@ -134,6 +170,37 @@ class ClapPlugin : public Plugin {
       static const clap_host_params_t prm = {[](const clap_host_t*, clap_param_rescan_flags) {}, [](const clap_host_t*, clap_id, clap_param_clear_flags) {}, [](const clap_host_t*) {}};
       static const clap_host_state_t st = {[](const clap_host_t*) {}};
       static const clap_host_latency_t lat = {[](const clap_host_t*) {}};
+#ifdef __linux__
+      static const clap_host_timer_support_t tim = {
+          [](const clap_host_t* h, uint32_t ms, clap_id* tid) -> bool {
+            auto* s = self(h);
+            if (!s || !tid) return false;
+            *tid = (clap_id)runloop::addTimer(s, nullptr, (int)ms, [s](int i) { s->onTimer((clap_id)i); });
+            return true;
+          },
+          [](const clap_host_t*, clap_id tid) -> bool { runloop::removeTimer((int)tid); return true; }};
+      static const clap_host_posix_fd_support_t fdx = {
+          [](const clap_host_t* h, int fd, clap_posix_fd_flags_t flags) -> bool {
+            auto* s = self(h);
+            if (!s) return false;
+            runloop::addFd(s, nullptr, fd, toPoll(flags), [s](int f, int rev) { s->onFd(f, rev); });
+            return true;
+          },
+          [](const clap_host_t* h, int fd, clap_posix_fd_flags_t flags) -> bool {
+            auto* s = self(h);
+            if (!s) return false;
+            runloop::modifyFd(s, fd, toPoll(flags));
+            return true;
+          },
+          [](const clap_host_t* h, int fd) -> bool {
+            auto* s = self(h);
+            if (!s) return false;
+            runloop::removeFd(s, fd);
+            return true;
+          }};
+      if (!std::strcmp(id, CLAP_EXT_TIMER_SUPPORT)) return &tim;
+      if (!std::strcmp(id, CLAP_EXT_POSIX_FD_SUPPORT)) return &fdx;
+#endif
       if (!std::strcmp(id, CLAP_EXT_THREAD_CHECK)) return &tc;
       if (!std::strcmp(id, CLAP_EXT_GUI)) return &gui;
       if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &prm;
@@ -320,6 +387,37 @@ class ClapPlugin : public Plugin {
     guiCreated = false;
   }
 
+#elif defined(__linux__)
+  // The window is an X11 window made by the host; the plugin attaches to it by its window id.
+  bool hasGui() override { return gui_ && gui_->is_api_supported(p, CLAP_WINDOW_API_X11, false); }
+
+  bool guiOpen(HWND parent, int& w, int& h, bool& resizable) override {
+    if (!hasGui()) return false;
+    if (!guiCreated) {
+      if (!gui_->create(p, CLAP_WINDOW_API_X11, false)) return false;
+      guiCreated = true;
+    }
+    uint32_t gw = 0, gh = 0;
+    if (!gui_->get_size(p, &gw, &gh)) { gw = 640; gh = 480; }
+    w = (int)gw; h = (int)gh;
+    resizable = gui_->can_resize && gui_->can_resize(p);
+    clap_window_t win{};
+    win.api = CLAP_WINDOW_API_X11;
+    win.x11 = (clap_xwnd)(uintptr_t)parent;
+    if (!gui_->set_parent(p, &win)) return false;
+    gui_->show(p);
+    return true;
+  }
+  void guiSize(int w, int h) override {
+    if (guiCreated && gui_->set_size) gui_->set_size(p, (uint32_t)w, (uint32_t)h);
+  }
+  bool guiDpi(UINT, int&, int&) override { return false; }
+  void guiClose() override {
+    if (!guiCreated) return;
+    gui_->hide(p);
+    gui_->destroy(p);
+    guiCreated = false;
+  }
 #else
   // Plugin windows are not available on this platform yet.
   bool hasGui() override { return false; }

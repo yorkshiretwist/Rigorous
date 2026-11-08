@@ -61,11 +61,11 @@ Select a plugin to see, on the right:
 - its **parameters**, with a filter box and a slider for each,
 - **MIDI learn** for Power, Bypass and Open GUI.
 
-### Plugin windows (Windows)
+### Plugin windows
 
 Plugin windows are ordinary windows. Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
 
-Plugin windows are not available yet on Linux and macOS.
+On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. Windows are placed by your window manager, and the window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
 
 ## MIDI learn
 

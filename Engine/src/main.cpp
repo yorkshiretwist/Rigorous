@@ -10,7 +10,13 @@
 #include <ole2.h>
 #include <shlobj.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <poll.h>
+#include "gui_x11.hpp"
+#include "runloop.hpp"
+#endif
 #endif
 #include <condition_variable>
 #include <deque>
@@ -164,8 +170,17 @@ static void guiCloseAll() {
   for (int id : ids) guiClosed(id, true);
 }
 
+#elif defined(__linux__)
+// ---------------------------------------------------------------- plugin windows (X11, see gui_x11.cpp)
+static void guiClosed(int nodeId, bool notify) { x11gui::close(nodeId, notify); }
+static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, std::string& err, bool& scaledSelf) {
+  scaledSelf = false;
+  return x11gui::open(nodeId, p, title, x, y, err);
+}
+static void guiCloseAll() { x11gui::closeAll(); }
+
 #else
-// Plugin windows are not available on Linux and macOS yet: plugins still load, run and can be edited from the side panel.
+// Plugin windows are not available on macOS yet: plugins still load, run and can be edited from the side panel.
 static void guiClosed(int, bool) {}
 static bool guiOpen(int, Plugin*, const std::string&, int, int, std::string& err, bool& scaledSelf) {
   scaledSelf = false;
@@ -311,7 +326,7 @@ static json handle(const std::string& m, const json& p) {
 #elif defined(__APPLE__)
   if (m == "engine.info") return {{"version", VERSION}, {"platform", "macos"}, {"pluginWindows", false}};
 #else
-  if (m == "engine.info") return {{"version", VERSION}, {"platform", "linux"}, {"pluginWindows", false}};
+  if (m == "engine.info") return {{"version", VERSION}, {"platform", "linux"}, {"pluginWindows", true}};
 #endif
   if (m == "audio.devices") return g_engine->audioDevices();
   if (m == "audio.start") { std::string err; json r = g_engine->audioStart(p, err); if (!err.empty()) throw std::runtime_error(err); return r; }
@@ -378,6 +393,10 @@ static std::mutex g_qMx;
 static std::deque<std::string> g_queue;
 static std::condition_variable g_qCv;
 static bool g_eof = false;
+#ifdef __linux__
+static int g_wake[2] = {-1, -1};  // the reader thread writes here to wake the main loop
+static void wakeMain() { if (g_wake[1] >= 0) { char c = 1; if (write(g_wake[1], &c, 1) < 0) { /* the pipe is full: the loop is already awake */ } } }
+#endif
 #ifdef _WIN32
 static const UINT WM_REQ = WM_APP + 1, WM_EOF = WM_APP + 2;
 #endif
@@ -394,6 +413,9 @@ static void readerThread() {
     PostMessageW(g_msgWnd, WM_REQ, 0, 0);
 #else
     g_qCv.notify_one();
+#ifdef __linux__
+    wakeMain();
+#endif
 #endif
   }
 #ifdef _WIN32
@@ -401,6 +423,9 @@ static void readerThread() {
 #else
   { std::lock_guard<std::mutex> l(g_qMx); g_eof = true; }
   g_qCv.notify_one();
+#ifdef __linux__
+  wakeMain();
+#endif
 #endif
 }
 
@@ -475,6 +500,31 @@ int main(int argc, char** argv) {
   sendEvent("ready", {{"version", VERSION}});
   MSG msg;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+  return 0;
+#elif defined(__linux__)
+  // The loop sleeps in poll() on: the wake pipe (a request arrived), the X11 connection (window events), and the descriptors and
+  // timers plugins registered for their windows.
+  if (pipe(g_wake) == 0) { for (int fd : g_wake) fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK); }
+  x11gui::onClosed = [](int nodeId, int x, int y) { sendEvent("gui.closed", {{"nodeId", nodeId}, {"x", x}, {"y", y}}); };
+  std::thread(readerThread).detach();
+  sendEvent("ready", {{"version", VERSION}});
+  for (;;) {
+    std::vector<pollfd> fds;
+    fds.push_back({g_wake[0], POLLIN, 0});
+    int xfd = x11gui::connectionFd();
+    if (xfd >= 0) fds.push_back({xfd, POLLIN, 0});
+    size_t first = fds.size();
+    runloop::fillPoll(fds);
+    poll(fds.data(), (nfds_t)fds.size(), runloop::nextTimeoutMs(30));
+    if (fds[0].revents) { char buf[256]; while (read(g_wake[0], buf, sizeof buf) > 0) {} }
+    runloop::dispatch(fds, first);
+    x11gui::processEvents();
+    { std::lock_guard<std::mutex> l(g_qMx); if (g_eof && g_queue.empty()) break; }
+    pump();
+    for (auto& e : engine.drainEvents()) sendLine(e);
+  }
+  guiCloseAll();
+  engine.audioStop();
   return 0;
 #else
   std::thread(readerThread).detach();

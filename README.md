@@ -13,7 +13,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Hosts VST3 and CLAP plugins** (instruments and effects) on a free-form canvas. Drag them where you like.
 - **Wires for audio and MIDI.** Audio wires go from output ports to input ports; MIDI wires from your keyboards to instruments. Stereo pairs are one box you drag as a whole (or just the L or R dot), and a mono port can feed one side of a pair or both.
 - **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
-- **Plugin windows** (Windows only for now) that follow your screen scaling, including when you drag them between monitors with different scaling.
+- **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet.
 - **A plugin list you can organise.** Group by type, developer or folder; star your favourites and show only those; coloured VST3 and CLAP tags; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
 - **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
 - **MIDI learn** for Power, Bypass, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows. When you press Learn, Rigorous shows every version of the message it received (this device or any device, this value or any value, this channel or any) and you choose.
@@ -62,7 +62,7 @@ The full walkthrough is in the **[user guide](docs/user-guide.md)**.
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | VST3 and CLAP plugins | yes | yes | yes |
-| Plugin windows | yes | **not yet** | **not yet** |
+| Plugin windows | yes | yes (X11) | **not yet** |
 | Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
 | MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |
 | Canvas, wires, monitors, MIDI learn, save and open | yes | yes | yes |
