@@ -3,6 +3,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <algorithm>
 #include <climits>
 #include <map>
 
@@ -59,6 +60,21 @@ void screenPosition(Window win, int& x, int& y) {
   XTranslateCoordinates(g_dpy, win, DefaultRootWindow(g_dpy), 0, 0, &x, &y, &child);
 }
 
+// Raises the window and asks the window manager to give it the focus (a plain map does neither on every desktop).
+void bringToFront(Window win) {
+  XMapRaised(g_dpy, win);
+  Atom active = XInternAtom(g_dpy, "_NET_ACTIVE_WINDOW", False);
+  XEvent ev{};
+  ev.xclient.type = ClientMessage;
+  ev.xclient.window = win;
+  ev.xclient.message_type = active;
+  ev.xclient.format = 32;
+  ev.xclient.data.l[0] = 1;  // the request comes from an application
+  ev.xclient.data.l[1] = CurrentTime;
+  XSendEvent(g_dpy, DefaultRootWindow(g_dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+  XFlush(g_dpy);
+}
+
 Win* byWindow(Window w) {
   for (auto& kv : g_wins) if (kv.second.win == w) return &kv.second;
   return nullptr;
@@ -66,9 +82,9 @@ Win* byWindow(Window w) {
 
 }  // namespace
 
-bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, std::string& err) {
+bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err) {
   auto it = g_wins.find(nodeId);
-  if (it != g_wins.end()) { XMapRaised(g_dpy, it->second.win); XFlush(g_dpy); return true; }
+  if (it != g_wins.end()) { bringToFront(it->second.win); return true; }
   if (!ensureDisplay(err)) return false;
   int screen = DefaultScreen(g_dpy);
   Window win = XCreateSimpleWindow(g_dpy, RootWindow(g_dpy, screen), x == INT_MIN ? 0 : x, y == INT_MIN ? 0 : y, 400, 300, 0, BlackPixel(g_dpy, screen), BlackPixel(g_dpy, screen));
@@ -86,8 +102,17 @@ bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, std::st
     err = "the plugin could not open its window";
     return false;
   }
-  setHints(win, w, h, resizable, x, y, x != INT_MIN && y != INT_MIN);
-  XResizeWindow(g_dpy, win, (unsigned)w, (unsigned)h);
+  bool place = x != INT_MIN && y != INT_MIN;
+  if (center) {  // the middle of the screen (with several monitors X11 reports one big screen, so this is the middle of all of them)
+    x = (DisplayWidth(g_dpy, screen) - w) / 2;
+    y = (DisplayHeight(g_dpy, screen) - h) / 2;
+    place = true;
+  } else if (place) {  // keep a remembered position on the screen
+    x = std::max(0, std::min(x, DisplayWidth(g_dpy, screen) - w));
+    y = std::max(0, std::min(y, DisplayHeight(g_dpy, screen) - h));
+  }
+  setHints(win, w, h, resizable, x, y, place);
+  XMoveResizeWindow(g_dpy, win, place ? x : 0, place ? y : 0, (unsigned)w, (unsigned)h);
   Win entry;
   entry.nodeId = nodeId; entry.win = win; entry.p = p; entry.resizable = resizable; entry.w = w; entry.h = h;
   g_wins[nodeId] = entry;
@@ -98,8 +123,7 @@ bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, std::st
     XResizeWindow(g_dpy, f->second.win, (unsigned)cw, (unsigned)ch);
     XFlush(g_dpy);
   };
-  XMapRaised(g_dpy, win);
-  XFlush(g_dpy);
+  bringToFront(win);
   return true;
 }
 

@@ -505,6 +505,7 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
     if (doPanic && n->kind == NodeRT::Plug)
       for (int ch = 0; ch < 16; ch++) { n->midiIn.push({0, (uint8_t)(0xB0 | ch), 123, 0}); n->midiIn.push({0, (uint8_t)(0xB0 | ch), 120, 0}); }
     n->midiIn.sortByFrame();
+    if (n->midiIn.n) n->actIn.store(n->actIn.load(std::memory_order_relaxed) + (uint32_t)n->midiIn.n, std::memory_order_relaxed);
     n->midiOut.clear();
     switch (n->kind) {
       case NodeRT::AudioIn:
@@ -535,6 +536,7 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
         break;
       }
     }
+    if (n->midiOut.n) n->actOut.store(n->actOut.load(std::memory_order_relaxed) + (uint32_t)n->midiOut.n, std::memory_order_relaxed);
   }
   samples_ += frames;
 }
@@ -558,6 +560,24 @@ std::vector<json> Engine::drainEvents() {
   {
     std::lock_guard<std::mutex> l(evMx_);
     if (!midiOut_.empty()) { out.push_back({{"event", "midi.messages"}, {"params", {{"messages", midiOut_}}}}); midiOut_.clear(); }
+  }
+  {
+    // which nodes received or sent MIDI since the last call: the app flashes their port dots
+    json act = json::array();
+    for (auto& kv : nodes_) {
+      NodeRT& n = *kv.second;
+      uint32_t ci = n.actIn.load(std::memory_order_relaxed), co = n.actOut.load(std::memory_order_relaxed);
+      bool in = ci != n.seenIn, outp = co != n.seenOut;
+      n.seenIn = ci; n.seenOut = co;
+      if (!in && !outp) continue;
+      json a = {{"in", in}, {"out", outp}};
+      if (n.kind == NodeRT::Plug) a["id"] = n.id;
+      else if (n.kind == NodeRT::MidiIn) a["ref"] = "midi:" + n.midiDevice;
+      else if (n.kind == NodeRT::MidiOut) a["ref"] = "midiout:" + n.midiDevice;
+      else continue;
+      act.push_back(a);
+    }
+    if (!act.empty()) out.push_back({{"event", "midi.activity"}, {"params", {{"nodes", act}}}});
   }
   for (auto& kv : mons_) {
     Monitor& m = *kv.second;

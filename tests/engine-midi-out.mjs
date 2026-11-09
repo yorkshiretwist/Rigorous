@@ -12,7 +12,11 @@ const api = process.argv[4] || '';
 const root = statSync(file).isDirectory() ? file : path.dirname(file);
 const e = startEngine(exe);
 const seen = [];
-e.on((ev, p) => { if (ev === 'monitor.midi') seen.push(...p.events); });
+const act = {};  // node id -> { in, out } seen in midi.activity events
+e.on((ev, p) => {
+  if (ev === 'monitor.midi') seen.push(...p.events);
+  if (ev === 'midi.activity') for (const n of p.nodes) { const a = act[n.id] = act[n.id] || { in: false, out: false }; a.in ||= n.in; a.out ||= n.out; }
+});
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const done = e.waitEvent('scan.done');
@@ -46,6 +50,8 @@ for (const d of plugins) {
   check('note on, an octave up', has(0x90, 72, 100));
   check('controller 20 = 72', has(0xB0, 20, 72));
   check('note off, an octave up', has(0x80, 72));
+  check('the sending plugin reports MIDI in and out activity', act[a.nodeId]?.in === true && act[a.nodeId]?.out === true, JSON.stringify(act));
+  check('the receiving plugin reports MIDI in activity', act[b.nodeId]?.in === true, JSON.stringify(act));
   if (d.format === 'vst3') {
     check('polyphonic pressure', has(0xA0, 72, 64));
     check('pitch bend (low 0, high 96)', has(0xE0, 0, 96));

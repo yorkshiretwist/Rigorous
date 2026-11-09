@@ -53,7 +53,9 @@ static void guiClosed(int nodeId, bool notify) {
   if (it == g_gui.end()) return;
   GuiWin w = it->second;
   RECT r{};
-  GetWindowRect(w.hwnd, &r);
+  WINDOWPLACEMENT wp{sizeof wp};
+  if (GetWindowPlacement(w.hwnd, &wp)) r = wp.rcNormalPosition;  // the restored position, also when the window is minimized now
+  else GetWindowRect(w.hwnd, &r);
   g_gui.erase(it);
   w.p->requestResize = nullptr;
   w.p->guiClose();
@@ -112,9 +114,47 @@ static void sizeClient(HWND h, int cw, int ch) {
   SetWindowPos(h, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, int y, std::string& err) {
+// Windows only lets the process that has the keyboard focus take the foreground: a window opened by this engine (a separate
+// process from the app) would otherwise appear behind the app and only flash its taskbar button. Joining the input queue of the
+// current foreground thread for the moment of the call makes the request count as coming from it.
+static void bringToFront(HWND h) {
+  if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+  HWND fg = GetForegroundWindow();
+  DWORD me = GetCurrentThreadId(), other = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+  bool attached = other && other != me && AttachThreadInput(other, me, TRUE);
+  SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  BringWindowToTop(h);
+  SetForegroundWindow(h);
+  SetActiveWindow(h);
+  if (attached) AttachThreadInput(other, me, FALSE);
+}
+
+// Centres the window on the work area of the main (primary) monitor, or puts it where it was last (kept on a screen that still exists).
+static void placeWindow(HWND h, bool center, bool havePos, int x, int y) {
+  RECT r{};
+  GetWindowRect(h, &r);
+  int w = r.right - r.left, ht = r.bottom - r.top;
+  if (center) {
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - w) / 2;
+    y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - ht) / 2;
+  } else if (havePos) {
+    RECT want{x, y, x + w, y + ht};
+    if (!MonitorFromRect(&want, MONITOR_DEFAULTTONULL)) {  // on a monitor that is not there now
+      MONITORINFO mi{sizeof mi};
+      GetMonitorInfoW(MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST), &mi);
+      x = std::max<LONG>(mi.rcWork.left, std::min<LONG>(x, mi.rcWork.right - w));
+      y = std::max<LONG>(mi.rcWork.top, std::min<LONG>(y, mi.rcWork.bottom - ht));
+    }
+  } else return;
+  SetWindowPos(h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err) {
   auto it = g_gui.find(nodeId);
-  if (it != g_gui.end()) { ShowWindow(it->second.hwnd, SW_RESTORE); SetForegroundWindow(it->second.hwnd); return true; }
+  if (it != g_gui.end()) { bringToFront(it->second.hwnd); return true; }
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
   HWND h = CreateWindowExW(0, GUI_CLASS, widen(title).c_str(), style, x == INT_MIN ? CW_USEDEFAULT : x, y == INT_MIN ? CW_USEDEFAULT : y, 400, 300, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (!h) { err = "cannot create a window"; return false; }
@@ -127,10 +167,10 @@ static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, 
   sizeClient(h, w, ht);
   g_gui[nodeId].resizable = resizable;
   p->requestResize = [h](int cw, int ch) { sizeClient(h, cw, ch); };
+  placeWindow(h, center, x != INT_MIN && y != INT_MIN, x, y);
   // The engine is started hidden, and the first ShowWindow call in a process obeys that start-up flag, so show it explicitly too.
   ShowWindow(h, SW_SHOWNORMAL);
-  SetWindowPos(h, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-  SetForegroundWindow(h);
+  bringToFront(h);
   return true;
 }
 
@@ -138,9 +178,9 @@ static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, 
 // Some plugins scale their window to the screen themselves and then scale again when told the display scale, which
 // makes the window far bigger than intended. If a window does not fit on its monitor, try again without the scale request.
 // `scaledSelf` reports that the plugin turned out to scale itself, so the app can remember it.
-static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, std::string& err, bool& scaledSelf) {
+static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err, bool& scaledSelf) {
   scaledSelf = false;
-  if (!guiOpenOnce(nodeId, p, title, x, y, err)) return false;
+  if (!guiOpenOnce(nodeId, p, title, x, y, center, err)) return false;
   auto it = g_gui.find(nodeId);
   if (it == g_gui.end() || p->selfScale) return true;
   auto tooBig = [&](HWND h) {
@@ -153,7 +193,7 @@ static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int 
   if (!tooBig(it->second.hwnd)) return true;
   guiClosed(nodeId, false);
   p->selfScale = true;
-  if (guiOpenOnce(nodeId, p, title, x, y, err) && g_gui.count(nodeId) && !tooBig(g_gui[nodeId].hwnd)) {
+  if (guiOpenOnce(nodeId, p, title, x, y, center, err) && g_gui.count(nodeId) && !tooBig(g_gui[nodeId].hwnd)) {
     scaledSelf = true;
     LOGF("gui %s: window did not fit with the scale request; using the plugin's own scaling", title.c_str());
     return true;
@@ -161,7 +201,7 @@ static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int 
   // it did not help: go back to the normal behaviour
   guiClosed(nodeId, false);
   p->selfScale = false;
-  return guiOpenOnce(nodeId, p, title, x, y, err);
+  return guiOpenOnce(nodeId, p, title, x, y, center, err);
 }
 
 static void guiCloseAll() {
@@ -173,16 +213,16 @@ static void guiCloseAll() {
 #elif defined(__linux__)
 // ---------------------------------------------------------------- plugin windows (X11, see gui_x11.cpp)
 static void guiClosed(int nodeId, bool notify) { x11gui::close(nodeId, notify); }
-static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, std::string& err, bool& scaledSelf) {
+static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err, bool& scaledSelf) {
   scaledSelf = false;
-  return x11gui::open(nodeId, p, title, x, y, err);
+  return x11gui::open(nodeId, p, title, x, y, center, err);
 }
 static void guiCloseAll() { x11gui::closeAll(); }
 
 #else
 // Plugin windows are not available on macOS yet: plugins still load, run and can be edited from the side panel.
 static void guiClosed(int, bool) {}
-static bool guiOpen(int, Plugin*, const std::string&, int, int, std::string& err, bool& scaledSelf) {
+static bool guiOpen(int, Plugin*, const std::string&, int, int, bool, std::string& err, bool& scaledSelf) {
   scaledSelf = false;
   err = "Plugin windows are not available on this platform yet. Use the parameter list in the side panel.";
   return false;
@@ -360,7 +400,7 @@ static json handle(const std::string& m, const json& p) {
     std::string err;
     needPlugin(p)->selfScale = p.value("selfScale", false);
     bool scaledSelf = false;
-    if (!guiOpen(p["nodeId"], needPlugin(p), p.value("title", "Plugin"), p.value("x", INT_MIN), p.value("y", INT_MIN), err, scaledSelf)) throw std::runtime_error(err);
+    if (!guiOpen(p["nodeId"], needPlugin(p), p.value("title", "Plugin"), p.value("x", INT_MIN), p.value("y", INT_MIN), p.value("center", false), err, scaledSelf)) throw std::runtime_error(err);
     return {{"ok", true}, {"selfScale", scaledSelf}};
   }
   if (m == "plugin.guiClose") { guiClosed(p["nodeId"], false); return true; }

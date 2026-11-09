@@ -56,6 +56,9 @@ struct NodeRT {
   std::vector<float*> inPtr, outPtr;
   MidiBuf midiIn, midiOut;
   MidiRing inject;  // MIDI sent straight to this node (tests, panic buttons)
+  // Counts of MIDI messages that arrived at / left this node (audio thread adds, main thread compares) for the activity flash.
+  std::atomic<uint32_t> actIn{0}, actOut{0};
+  uint32_t seenIn = 0, seenOut = 0;  // main thread: the counts last reported
   void allocate(int ni, int no, int cap) {
     nIn = ni; nOut = no;
     in.assign(ni, std::vector<float>(cap, 0.f));

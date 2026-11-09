@@ -33,7 +33,7 @@ Add a plugin by dragging it from the list onto the canvas, or by double-clicking
 
 ## Ports and wires
 
-A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI ports are teal.
+A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI ports are teal, and a MIDI port's dot flashes white whenever a MIDI message arrives at it or leaves it.
 
 - **Make a wire:** press on an output port and drag to an input port. You can also start from an input port and drag to an output port. The target turns green when the wire is allowed and red (with the reason) when it isn't. Hold the mouse over a port to see its name.
 - **Plugins with many outputs** (for example a router with 16 stereo outputs): a plugin cannot tell Rigorous which outputs it has switched on, so Rigorous shows the outputs the plugin says are on by default (for a CLAP plugin, its main output). Select the plugin and use **Outputs shown** in the right panel to match the number set in the plugin; wires to outputs you hide are kept. The port lists scroll, and the handle at the bottom-right corner of the box makes the whole box taller or shorter.
@@ -63,9 +63,9 @@ Select a plugin to see, on the right:
 
 ### Plugin windows
 
-Plugin windows are ordinary windows. Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
+Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). To open every plugin window in the middle of the main screen instead, select nothing and tick **Open plugin windows in the middle of the main screen** under MIDI learn. On Linux the middle is that of the whole X11 screen, which spans all monitors. Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
 
-On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. Windows are placed by your window manager, and the window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
+On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. The window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
 
 ## MIDI learn
 
@@ -73,7 +73,7 @@ Everywhere you see a **MIDI learn** table you can bind a MIDI control to an acti
 
 - **A plugin:** Power, Bypass, Open GUI.
 - **A wire:** Enable/disable.
-- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button also learns tap tempo.
+- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button also learns tap tempo. The same table has the checkbox that opens plugin windows in the middle of the main screen.
 
 Press **Learn** and move a control on your controller. A window shows what arrived and every way of using it:
 
