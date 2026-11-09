@@ -137,16 +137,16 @@
   function refresh(n){renderNode(n);if(selNode===n.id)inspect();drawWires()}
 
   // ---------- node actions ----------
-  function toggleGui(n){
+  function toggleGui(n,fromMidi){
     if(n.missing||n.eid===undefined)return Promise.resolve();
     if(n.guiOpen){return api.call('plugin.guiClose',{nodeId:n.eid}).then(function(){n.guiOpen=false;refresh(n)})}
-    var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(settings.centerGuis)p.center=true;else if(n.guiPos){p.x=n.guiPos[0];p.y=n.guiPos[1]}
+    var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(fromMidi&&settings.centerGuis)p.center=true;else if(n.guiPos){p.x=n.guiPos[0];p.y=n.guiPos[1]}
     return api.call('plugin.guiOpen',p).then(function(r){n.guiOpen=true;
       if(r&&r.selfScale&&!n.selfDpi){n.selfDpi=true;settings.selfDpi=settings.selfDpi||{};settings.selfDpi[n.uid]=true;saveSettings();markDirty();say(dispName(n)+' scales its own window: remembered for next time')}
       refresh(n)}).catch(function(e){say(e.message)});
   }
-  function act(n,k){
-    if(k==='gui'){toggleGui(n);return}
+  function act(n,k,fromMidi){
+    if(k==='gui'){toggleGui(n,fromMidi);return}
     if(k==='power'){n.power=!n.power;if(n.eid!==undefined)api.call('plugin.flags',{nodeId:n.eid,power:n.power}).catch(function(){})}
     else if(k==='bypass'){n.bypass=!n.bypass;if(n.eid!==undefined)api.call('plugin.flags',{nodeId:n.eid,bypass:n.bypass}).catch(function(){})}
     markDirty();
@@ -247,7 +247,7 @@
   function fire(o,k){
     if(o===G){if(k==='tap')tapTempo();else if(k==='closeall')closeAllGuis();return}
     if(o.pa){if(k==='enable'){o.en=!o.en;say('Wire '+(o.en?'enabled':'disabled'));if(selWire===o.id)inspect();drawWires()}return}
-    if(k==='power'||k==='bypass'||k==='gui')act(o,k);
+    if(k==='power'||k==='bypass'||k==='gui')act(o,k,true);
   }
   function closeAllGuis(){api.call('gui.closeAll').then(function(){nodes.forEach(function(n){n.guiOpen=false;if(!n.io)refresh(n)})}).catch(function(){})}
   function dispatchMidi(msgs){
@@ -281,7 +281,7 @@
     Object.keys(els).forEach(function(k){els[k].classList.toggle('sel',k===selNode)});
     $('stat').textContent='Selected: '+(c?'wire':n?dispName(n):'nothing');
     if(c){inspectWire(c);return}
-    if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI learn</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis?' checked':'')+'> Open plugin windows in the middle of the main screen</label><p class="mute" style="font-size:11.5px;margin:4px 0 0">When off, a plugin window opens where it was last.</p>';
+    if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI learn</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis?' checked':'')+'> Open windows from an Open GUI trigger in the middle of the screen</label><p class="mute" style="font-size:11.5px;margin:4px 0 0">Only for plugin windows opened by a learned Open GUI trigger. When off, and for windows you open with the button, a window opens where it was last.</p>';
       $('centergui').addEventListener('change',function(e){settings.centerGuis=e.target.checked;saveSettings()});return}
     if(n.io){insp.innerHTML='<h3>Device node</h3><h2></h2><p class="mute">Hardware connection. Change devices and channels in Audio and MIDI settings.</p><button class="btn" id="opensettings">Audio and MIDI settings...</button>';insp.querySelector('h2').textContent=n.t;$('opensettings').addEventListener('click',openSettings);return}
     var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name"><span class="tag f-'+n.f+'">'+n.f+'</span><button class="btn" id="preset" hidden>Reset</button>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';

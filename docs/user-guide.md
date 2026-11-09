@@ -63,7 +63,7 @@ Select a plugin to see, on the right:
 
 ### Plugin windows
 
-Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). To open every plugin window in the middle of the main screen instead, select nothing and tick **Open plugin windows in the middle of the main screen** under MIDI learn. On Linux the middle is that of the whole X11 screen, which spans all monitors. Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
+Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). Windows opened by a MIDI-learned **Open GUI** trigger can instead open in the middle of the screen: select nothing and tick **Open windows from an Open GUI trigger in the middle of the screen** under MIDI learn. On Windows that is the main monitor; on Linux it is the monitor Rigorous is on (found through the window manager and RandR; if that cannot be told, the whole X11 screen). Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
 
 On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. The window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
 
@@ -73,7 +73,7 @@ Everywhere you see a **MIDI learn** table you can bind a MIDI control to an acti
 
 - **A plugin:** Power, Bypass, Open GUI.
 - **A wire:** Enable/disable.
-- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button also learns tap tempo. The same table has the checkbox that opens plugin windows in the middle of the main screen.
+- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button also learns tap tempo. The same table has the checkbox that centres windows opened by an Open GUI trigger.
 
 Press **Learn** and move a control on your controller. A window shows what arrived and every way of using it:
 

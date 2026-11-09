@@ -5,7 +5,9 @@
 #include <X11/Xutil.h>
 #include <algorithm>
 #include <climits>
+#include <dlfcn.h>
 #include <map>
+#include <unistd.h>
 
 namespace x11gui {
 
@@ -60,6 +62,56 @@ void screenPosition(Window win, int& x, int& y) {
   XTranslateCoordinates(g_dpy, win, DefaultRootWindow(g_dpy), 0, 0, &x, &y, &child);
 }
 
+// The monitor Rigorous's own window is on, as a rectangle on the X screen; false when it cannot be told.
+// The app is this process's parent, so its window is the one in the window manager's client list that carries the parent's process id.
+// The monitors come from libXrandr, loaded when needed (Chromium, so the app, needs it anyway); the layout of the structure is fixed.
+struct RRMonitor { Atom name; Bool primary; Bool automatic; int noutput; int x, y; int width, height; int mwidth, mheight; unsigned long* outputs; };
+
+bool hostMonitor(int& mx, int& my, int& mw, int& mh) {
+  Window root = DefaultRootWindow(g_dpy);
+  int cx = 0, cy = 0;
+  bool have = false;
+  Atom list = XInternAtom(g_dpy, "_NET_CLIENT_LIST", True), pidAtom = XInternAtom(g_dpy, "_NET_WM_PID", True);
+  if (list && pidAtom) {
+    Atom type; int fmt; unsigned long n = 0, left = 0; unsigned char* data = nullptr;
+    if (XGetWindowProperty(g_dpy, root, list, 0, 4096, False, XA_WINDOW, &type, &fmt, &n, &left, &data) == Success && data) {
+      Window* wins = reinterpret_cast<Window*>(data);
+      for (unsigned long i = 0; i < n && !have; i++) {
+        unsigned char* pd = nullptr; unsigned long pn = 0, pl = 0; Atom pt; int pf;
+        bool mine = XGetWindowProperty(g_dpy, wins[i], pidAtom, 0, 1, False, XA_CARDINAL, &pt, &pf, &pn, &pl, &pd) == Success && pd && pn == 1 && (pid_t) * reinterpret_cast<unsigned long*>(pd) == getppid();
+        if (pd) XFree(pd);
+        XWindowAttributes wa;
+        if (mine && XGetWindowAttributes(g_dpy, wins[i], &wa) && wa.map_state == IsViewable) {
+          Window child; int rx = 0, ry = 0;
+          XTranslateCoordinates(g_dpy, wins[i], root, 0, 0, &rx, &ry, &child);
+          cx = rx + wa.width / 2; cy = ry + wa.height / 2; have = true;
+        }
+      }
+      XFree(data);
+    }
+  }
+  if (!have) {  // the pointer is on the screen the user is working on
+    Window r, c; int rx, ry, wx, wy; unsigned int m;
+    if (!XQueryPointer(g_dpy, root, &r, &c, &rx, &ry, &wx, &wy, &m)) return false;
+    cx = rx; cy = ry;
+  }
+  static void* lib = dlopen("libXrandr.so.2", RTLD_LAZY);
+  if (!lib) return false;
+  using GetMonitors = RRMonitor* (*)(Display*, Window, Bool, int*);
+  using FreeMonitors = void (*)(RRMonitor*);
+  auto get = reinterpret_cast<GetMonitors>(dlsym(lib, "XRRGetMonitors"));
+  auto freeM = reinterpret_cast<FreeMonitors>(dlsym(lib, "XRRFreeMonitors"));
+  if (!get || !freeM) return false;
+  int count = 0;
+  RRMonitor* mons = get(g_dpy, root, True, &count);
+  if (!mons) return false;
+  bool found = false;
+  for (int i = 0; i < count && !found; i++)
+    if (cx >= mons[i].x && cx < mons[i].x + mons[i].width && cy >= mons[i].y && cy < mons[i].y + mons[i].height) { mx = mons[i].x; my = mons[i].y; mw = mons[i].width; mh = mons[i].height; found = true; }
+  freeM(mons);
+  return found;
+}
+
 // Raises the window and asks the window manager to give it the focus (a plain map does neither on every desktop).
 void bringToFront(Window win) {
   XMapRaised(g_dpy, win);
@@ -103,9 +155,11 @@ bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, bool ce
     return false;
   }
   bool place = x != INT_MIN && y != INT_MIN;
-  if (center) {  // the middle of the screen (with several monitors X11 reports one big screen, so this is the middle of all of them)
-    x = (DisplayWidth(g_dpy, screen) - w) / 2;
-    y = (DisplayHeight(g_dpy, screen) - h) / 2;
+  if (center) {  // the middle of the monitor Rigorous is on (of the whole X screen if that cannot be told)
+    int mx = 0, my = 0, mw = DisplayWidth(g_dpy, screen), mh = DisplayHeight(g_dpy, screen);
+    hostMonitor(mx, my, mw, mh);
+    x = mx + (mw - w) / 2;
+    y = my + (mh - h) / 2;
     place = true;
   } else if (place) {  // keep a remembered position on the screen
     x = std::max(0, std::min(x, DisplayWidth(g_dpy, screen) - w));
