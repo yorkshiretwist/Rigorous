@@ -31,6 +31,8 @@ Click **Scan for plugins...** (left panel, or Engine > Scan for plugins). Rigoro
 
 Add a plugin by dragging it from the list onto the canvas, or by double-clicking it. The plugin's inputs appear on the left of its node and its outputs on the right.
 
+Move a node by dragging its title bar. To move several at once, press on empty canvas and drag a box around them (every node the box touches is selected), then drag any selected node by its title bar. Clicking empty canvas clears the selection.
+
 ## Ports and wires
 
 A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI ports are teal, and a MIDI port's dot flashes white whenever a MIDI message arrives at it or leaves it.

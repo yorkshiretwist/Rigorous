@@ -368,3 +368,5 @@ body{padding:0!important}
 .scanlist div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .bar{height:6px;background:#14171c;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
 .bar b{display:block;height:100%;width:0;background:var(--sel)}
+
+.marq{position:absolute;border:1px solid var(--sel);background:color-mix(in srgb,var(--sel) 14%,transparent);pointer-events:none;z-index:30}

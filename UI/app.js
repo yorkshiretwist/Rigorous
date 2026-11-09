@@ -20,7 +20,7 @@
   function dflt(){return {ch:'any',lo:0,hi:127,tr:0,allow:{pc:true,cc:true,pb:true,notes:true}}}
   function link(a,pa,b,pb,type,f){var c={id:cid++,a:a,pa:pa,b:b,pb:pb,type:type,en:true,learn:{}};if(type==='midi')c.filter=f||dflt();conns.push(c);return c}
   var stage=$('stage'),svg=$('wires'),insp=$('insp');
-  var zoom=1,selNode='',selWire=null,els={},delId=null;
+  var zoom=1,selNode='',selWire=null,els={},delId=null,multi=[];
   var ro=window.ResizeObserver?new ResizeObserver(function(){drawWires()}):null;
   function dispName(n){return (n.name&&n.name.trim())||n.t}
   function byId(id){return nodes.filter(function(x){return x.id===id})[0]}
@@ -79,7 +79,7 @@
   function renderNode(n){
     var d=els[n.id];
     if(!d){d=document.createElement('div');d.dataset.id=n.id;d.style.left=n.x+'px';d.style.top=n.y+'px';stage.appendChild(d);els[n.id]=d}
-    d.className='node'+(n.io?' io':'')+(n.missing?' missing':'')+(!n.power?' off':'')+(n.bypass&&n.power?' byp':'')+(selNode===n.id?' sel':'');
+    d.className='node'+(n.io?' io':'')+(n.missing?' missing':'')+(!n.power?' off':'')+(n.bypass&&n.power?' byp':'')+(selNode===n.id||multi.indexOf(n.id)>-1?' sel':'');
     var btns=n.io?'':'<div class="winbtns">'+(n.missing?'':wbtn(n,'power','Power',P_PWR,'pw')+wbtn(n,'bypass','Bypass',P_BYP,'by'))+wbtn(n,'delete','Delete',P_DEL,'x')+'</div>';
     var ctl='';
     var ft='';
@@ -132,7 +132,7 @@
     if(tmp){var ta=tmp.rev?tmp.b:tmp.a,tb=tmp.rev?tmp.a:tmp.b,td=cubic(ta,tb,ta[1],tb[1]);mk('path','tmp '+tmp.t+(tmp.ps.length===2?' pair':''),td);if(tmp.ps.length===2)mk('path','div',td)}
     var wc=document.getElementById('wc');if(wc)wc.textContent=nodes.filter(function(n){return !n.io}).length+' plugins · '+conns.length+' wires';
   }
-  function selectWire(id){selWire=id;selNode='';Object.keys(els).forEach(function(k){els[k].classList.remove('sel')});inspect();drawWires()}
+  function selectWire(id){selWire=id;selNode='';multi=[];Object.keys(els).forEach(function(k){els[k].classList.remove('sel')});inspect();drawWires()}
   function flashDot(el,pid){var i=el.querySelector('.port[data-p="'+pid+'"] i');if(!i)return;i.classList.add('fl');clearTimeout(i._fl);i._fl=setTimeout(function(){i.classList.remove('fl')},110)}
   function refresh(n){renderNode(n);if(selNode===n.id)inspect();drawWires()}
 
@@ -278,8 +278,8 @@
   // ---------- inspector ----------
   function inspect(){
     var c=selWire&&wireById(selWire),n=byId(selNode);
-    Object.keys(els).forEach(function(k){els[k].classList.toggle('sel',k===selNode)});
-    $('stat').textContent='Selected: '+(c?'wire':n?dispName(n):'nothing');
+    Object.keys(els).forEach(function(k){els[k].classList.toggle('sel',k===selNode||multi.indexOf(k)>-1)});
+    $('stat').textContent='Selected: '+(c?'wire':n?dispName(n):multi.length>1?multi.length+' nodes':'nothing');
     if(c){inspectWire(c);return}
     if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI learn</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis?' checked':'')+'> Open windows from an Open GUI trigger in the middle of the screen</label><p class="mute" style="font-size:11.5px;margin:4px 0 0">Only for plugin windows opened by a learned Open GUI trigger. When off, and for windows you open with the button, a window opens where it was last.</p>';
       $('centergui').addEventListener('change',function(e){settings.centerGuis=e.target.checked;saveSettings()});return}
@@ -379,7 +379,7 @@
     if(els[n.id]){els[n.id].remove();delete els[n.id]}
     nodes=nodes.filter(function(x){return x!==n});
     conns=conns.filter(function(c){return c.a!==n.id&&c.b!==n.id});
-    if(selNode===n.id)selNode='';if(selWire&&!wireById(selWire))selWire=null;
+    if(selNode===n.id)selNode='';multi=multi.filter(function(i){return i!==n.id});if(selWire&&!wireById(selWire))selWire=null;
     purgeMons();markDirty();
   }
 
@@ -554,9 +554,14 @@
       drag={wire:1};stage.dataset.drag=ps.length===2?'pair':'single';markCands();paint(null);say2((ps.length===2?'Stereo pair ':'Port ')+lab(id,ps),'',e);
       stage.setPointerCapture(e.pointerId);e.preventDefault();return;
     }
-    if(nd&&(selNode!==nd.dataset.id||selWire)){selNode=nd.dataset.id;selWire=null;inspect();drawWires()}
-    if(hd){var n=byId(nd.dataset.id);drag={n:n,ox:e.clientX/zoom-n.x,oy:e.clientY/zoom-n.y};stage.setPointerCapture(e.pointerId)}
-    else if(!nd&&!e.target.closest('.wchip')){selNode='';selWire=null;inspect();drawWires()}
+    var inGroup=!!nd&&multi.length>1&&multi.indexOf(nd.dataset.id)>-1;
+    if(nd&&!inGroup&&(selNode!==nd.dataset.id||selWire||multi.length)){multi=[];selNode=nd.dataset.id;selWire=null;inspect();drawWires()}
+    if(hd&&inGroup){drag={group:multi.map(function(id){var m=byId(id);return {n:m,x:m.x,y:m.y}}),cx:e.clientX,cy:e.clientY};stage.setPointerCapture(e.pointerId)}
+    else if(hd){var n=byId(nd.dataset.id);drag={n:n,ox:e.clientX/zoom-n.x,oy:e.clientY/zoom-n.y};stage.setPointerCapture(e.pointerId)}
+    else if(!nd&&!e.target.closest('.wchip')){
+      // empty canvas: drag a box around nodes to select them (a plain click just clears the selection)
+      var sr=stage.getBoundingClientRect(),bx=(e.clientX-sr.left)/zoom,by=(e.clientY-sr.top)/zoom,bel=document.createElement('div');bel.className='marq';bel.hidden=true;stage.appendChild(bel);
+      drag={box:1,x0:bx,y0:by,sx:e.clientX,sy:e.clientY,el:bel,moved:false};stage.setPointerCapture(e.pointerId);e.preventDefault()}
   });
   stage.addEventListener('pointermove',function(e){
     if(!drag){
@@ -566,6 +571,20 @@
       if(tg.side==='out')m=tg.kind==='pair'?'Drag to wire '+l+' together as a stereo pair':'Drag to wire '+(tg.inPair?l+' only':'port '+l);
       else m=tg.kind==='pair'?'Drag from '+l+' (stereo pair) to an output port, or drop an output here':'Drag from input port '+l+' to an output port, or drop an output here';
       say2(m,'',e);return;
+    }
+    if(drag.group){
+      var dx=(e.clientX-drag.cx)/zoom,dy=(e.clientY-drag.cy)/zoom;
+      drag.group.forEach(function(g){dx=Math.max(dx,-g.x);dy=Math.max(dy,-g.y)});
+      drag.group.forEach(function(g){g.n.x=g.x+dx;g.n.y=g.y+dy;els[g.n.id].style.left=g.n.x+'px';els[g.n.id].style.top=g.n.y+'px'});
+      if(window.phFit)window.phFit();drawWires();return;
+    }
+    if(drag.box){
+      if(!drag.moved&&Math.abs(e.clientX-drag.sx)+Math.abs(e.clientY-drag.sy)<4)return;
+      drag.moved=true;var sr2=stage.getBoundingClientRect(),x1=(e.clientX-sr2.left)/zoom,y1=(e.clientY-sr2.top)/zoom;
+      var L=Math.min(drag.x0,x1),T=Math.min(drag.y0,y1),R=Math.max(drag.x0,x1),B=Math.max(drag.y0,y1);
+      drag.el.hidden=false;drag.el.style.left=L+'px';drag.el.style.top=T+'px';drag.el.style.width=(R-L)+'px';drag.el.style.height=(B-T)+'px';
+      multi=nodes.filter(function(m){var d=els[m.id];return d&&m.x<R&&m.x+d.offsetWidth>L&&m.y<B&&m.y+d.offsetHeight>T}).map(function(m){return m.id});
+      Object.keys(els).forEach(function(k){els[k].classList.toggle('sel',multi.indexOf(k)>-1)});return;
     }
     if(drag.rs){
       drag.rs.sh=Math.round(Math.max(46,Math.min(1200,drag.h0+(e.clientY-drag.y0)/zoom)));
@@ -593,7 +612,13 @@
       }else if(j)say(j.msg);
       endWire();return;
     }
-    var had=drag;drag=null;if(had){if(had.n||had.rs)markDirty();drawWires()}
+    var had=drag;drag=null;
+    if(had&&had.box){
+      had.el.remove();
+      if(had.moved&&multi.length){selNode='';selWire=null;if(multi.length===1){selNode=multi[0];multi=[]}inspect();say(selNode?'Selected '+dispName(byId(selNode)):multi.length+' nodes selected. Drag one by its title bar to move them all.');drawWires();return}
+      multi=[];selNode='';selWire=null;inspect();drawWires();return;
+    }
+    if(had){if(had.n||had.rs||had.group)markDirty();drawWires()}
   });
   document.addEventListener('keydown',function(e){
     if(e.key==='Escape')closeC();
@@ -987,7 +1012,7 @@
   }
   function clearProject(){
     nodes.slice().forEach(function(n){if(!n.io)removeNodeUi(n)});
-    conns=[];cid=1;nid=1;G.learn={};selNode='';selWire=null;lastGraph='';
+    conns=[];cid=1;nid=1;G.learn={};selNode='';multi=[];selWire=null;lastGraph='';
     mons.slice().forEach(closeMon);
     api.call('gui.closeAll').catch(function(){});
   }
@@ -1038,7 +1063,7 @@
       var cs=$('canvas');
       if(obj.view){zoom=obj.view.zoom||1;if(window.phFit)window.phFit();cs.scrollLeft=obj.view.scrollLeft||0;cs.scrollTop=obj.view.scrollTop||0}
       project.path=path;project.dirty=false;project.loading=false;updateTitle();setTimeout(function(){project.dirty=false;updateTitle()},300);
-      selNode='';selWire=null;lastGraph='';pushBindings();inspect();drawWires();
+      selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();drawWires();
       var missing=nodes.filter(function(n){return n.missing}).length;
       say('Opened '+baseName(path)+(missing?' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)':''));
     }).catch(function(e){project.loading=false;say('Could not open the project: '+e.message)});
