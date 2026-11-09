@@ -1116,7 +1116,7 @@
 
   // ---------- menus and toolbar ----------
   var MENUS=[
-    {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{recent:1},{sep:1},{t:'Exit',k:'exit'}]},
+    {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{t:'Recent files',recent:1},{sep:1},{t:'Exit',k:'exit'}]},
     {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'}]},
     {label:'Engine',items:[{t:'Audio and MIDI settings...',k:'settings'},{t:'Scan for plugins...',k:'scan'},{sep:1},{t:'Close all plugin windows',k:'closeall'},{t:'Panic (all notes off)',k:'panic'}]},
     {label:'Help',items:[{t:'About Rigorous',k:'about'},{t:'Where is the engine log?',k:'log'}]}];
@@ -1130,31 +1130,62 @@
   function aboutDlg(){
     host.version().then(function(v){dialog('About Rigorous',520,'<h2 style="margin:0 0 6px">Rigorous '+escapeHtml(v)+'</h2><p>A patch canvas for VST3 and CLAP plugins. Wire audio and MIDI between plugins and your audio interface, and save the whole setup as a file.</p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig.</p>',[{label:'Close',primary:true}])});
   }
-  function recentItems(){
-    var r=(settings.recent||[]);
-    var out=[{head:1,t:'Recent files'}];
-    if(!r.length)out.push({head:1,t:'(none yet)'});
-    r.forEach(function(p){out.push({t:baseName(p),k:'recent',path:p})});
-    return out;
-  }
   (function(){
     var bar=$('menubar'),open=null;
     MENUS.forEach(function(m,mi){
       var w=document.createElement('span');w.className='mwrap';
       w.innerHTML='<span class="mtop" role="menuitem" tabindex="0" aria-haspopup="true" aria-expanded="false"></span><div class="menu dd" role="menu" hidden></div>';
       var top=w.querySelector('.mtop'),dd=w.querySelector('.dd');top.textContent=m.label;
-      function fill(){dd.innerHTML='';m.items.forEach(function(it0){
-        var its=it0.recent?recentItems():[it0];
-        its.forEach(function(it){
-        var d=document.createElement('div');
-        if(it.head){d.className='mhead';d.setAttribute('role','presentation');d.textContent=it.t;d.style.cssText='padding:4px 12px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em';dd.appendChild(d);return}
-        if(it.sep){d.className='sep';d.setAttribute('role','separator')}
-        else{d.setAttribute('role','menuitem');d.tabIndex=0;d.innerHTML='<span></span><span class="kbd"></span>';d.firstChild.textContent=it.t;d.lastChild.textContent=it.kbd||'';
-          d.title=it.path||'';d.addEventListener('click',function(){close();if(it.k==='recent')openRecent(it.path);else runCmd(it.k)});
-          d.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();close();if(it.k==='recent')openRecent(it.path);else runCmd(it.k)}else if(e.key==='Escape'){close();top.focus()}else if(e.key==='ArrowDown'){e.preventDefault();var n=d.nextElementSibling;while(n&&n.classList.contains('sep'))n=n.nextElementSibling;if(n)n.focus()}else if(e.key==='ArrowUp'){e.preventDefault();var p=d.previousElementSibling;while(p&&p.classList.contains('sep'))p=p.previousElementSibling;if(p)p.focus()}});}
-        dd.appendChild(d);
+      function step(d,dir){var n=dir>0?d.nextElementSibling:d.previousElementSibling;while(n&&n.getAttribute('role')!=='menuitem')n=dir>0?n.nextElementSibling:n.previousElementSibling;return n}
+      function fill(){dd.innerHTML='';var subEl=null,subTimer=0;
+        function hideSub(){clearTimeout(subTimer);if(subEl)subEl.hidden=true}
+        m.items.forEach(function(it){
+          var d=document.createElement('div');
+          if(it.sep){d.className='sep';d.setAttribute('role','separator');dd.appendChild(d);return}
+          d.setAttribute('role','menuitem');d.tabIndex=0;d.innerHTML='<span></span><span class="kbd"></span>';d.firstChild.textContent=it.t;d.lastChild.textContent=it.kbd||'';
+          if(it.recent){
+            // a fly-out: the last projects that were opened
+            d.lastChild.textContent='\u25B8';d.setAttribute('aria-haspopup','true');
+            subEl=document.createElement('div');subEl.className='menu sub';subEl.setAttribute('role','menu');subEl.hidden=true;
+            subEl.style.cssText='position:absolute;left:100%;margin-left:2px;z-index:41;width:280px';
+            var rs=settings.recent||[];
+            if(!rs.length){var none=document.createElement('div');none.textContent='(none yet)';none.style.opacity='.5';subEl.appendChild(none)}
+            rs.forEach(function(p){
+              var r=document.createElement('div');r.setAttribute('role','menuitem');r.tabIndex=0;r.title=p;r.textContent=baseName(p);
+              r.addEventListener('click',function(){close();openRecent(p)});
+              r.addEventListener('keydown',function(e){
+                if(e.key==='Enter'||e.key===' '){e.preventDefault();close();openRecent(p)}
+                else if(e.key==='Escape'||e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();hideSub();d.focus()}
+                else if(e.key==='ArrowDown'){e.preventDefault();var n=r.nextElementSibling;if(n)n.focus()}
+                else if(e.key==='ArrowUp'){e.preventDefault();var q=r.previousElementSibling;if(q)q.focus()}
+              });
+              subEl.appendChild(r);
+            });
+            var sub=subEl;
+            var showSub=function(focus){clearTimeout(subTimer);sub.style.top=(d.offsetTop-4)+'px';sub.hidden=false;if(focus){var f=sub.querySelector('[role=menuitem]');if(f)f.focus()}};
+            var later=function(){clearTimeout(subTimer);subTimer=setTimeout(function(){sub.hidden=true},250)};
+            d.addEventListener('mouseenter',function(){showSub(false)});d.addEventListener('mouseleave',later);
+            sub.addEventListener('mouseenter',function(){clearTimeout(subTimer)});sub.addEventListener('mouseleave',later);
+            d.addEventListener('click',function(){showSub(false)});
+            d.addEventListener('keydown',function(e){
+              if(e.key==='Enter'||e.key===' '||e.key==='ArrowRight'){e.preventDefault();showSub(true)}
+              else if(e.key==='Escape'){close();top.focus()}
+              else if(e.key==='ArrowDown'){e.preventDefault();var n=step(d,1);if(n)n.focus()}
+              else if(e.key==='ArrowUp'){e.preventDefault();var p=step(d,-1);if(p)p.focus()}
+            });
+            dd.appendChild(d);dd.appendChild(sub);return;
+          }
+          d.addEventListener('mouseenter',hideSub);d.addEventListener('focus',hideSub);
+          d.addEventListener('click',function(){close();runCmd(it.k)});
+          d.addEventListener('keydown',function(e){
+            if(e.key==='Enter'||e.key===' '){e.preventDefault();close();runCmd(it.k)}
+            else if(e.key==='Escape'){close();top.focus()}
+            else if(e.key==='ArrowDown'){e.preventDefault();var n=step(d,1);if(n)n.focus()}
+            else if(e.key==='ArrowUp'){e.preventDefault();var p=step(d,-1);if(p)p.focus()}
+          });
+          dd.appendChild(d);
         });
-      })}
+      }
       fill();
       function show(){close();fill();dd.hidden=false;top.setAttribute('aria-expanded','true');open={dd:dd,top:top};var f=dd.querySelector('[role=menuitem]');if(f)f.focus()}
       top.addEventListener('click',function(e){e.stopPropagation();if(open&&open.dd===dd)close();else show()});
