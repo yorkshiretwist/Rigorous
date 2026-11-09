@@ -339,7 +339,7 @@
     var lim=shown||info.autoOut||labels.length,off=[];
     labels.forEach(function(l,i){if(i>=lim)off.push(i)});
     var outs=ch('o',labels,'audio',off);
-    if(info.producesMidi)outs.unshift({id:'m0',label:'MIDI',type:'midi',on:true});
+    if(info.producesMidi)outs.unshift({id:'mo0',label:'MIDI',type:'midi',on:true});  // not 'm0': a port's dot is found by its id within the node, and the MIDI input is 'm0'
     return {ins:ins,outs:outs};
   }
   function dpiSetting(desc,info,saved){
@@ -1020,6 +1020,8 @@
       nodes.forEach(function(n){if(els[n.id]){els[n.id].style.left=n.x+'px';els[n.id].style.top=n.y+'px'}});
       (obj.connections||[]).forEach(function(c){
         if(!byId(c.a)||!byId(c.b))return;
+        var an=byId(c.a);
+        if(c.type==='midi'&&an&&!an.io&&an.outs.some(function(q){return q.id==='mo0'}))c.pa=c.pa.map(function(p){return p==='m0'?'mo0':p});  // projects saved before the MIDI output had its own id
         var w={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en!==false,learn:c.learn||{}};if(c.type==='midi')w.filter=Object.assign(dflt(),c.filter||{});
         conns.push(w);cid=Math.max(cid,c.id+1);
       });
