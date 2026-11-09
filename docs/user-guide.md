@@ -80,7 +80,7 @@ Everywhere you see a **MIDI learn** table you can bind a MIDI control to an acti
 Press **Learn** and move a control on your controller. A window shows what arrived and every way of using it:
 
 - **This device** or **any device**,
-- **this exact value** (for a button: the value it sends when pressed) or **any value**,
+- for a controller (CC): **this exact value** (for a button: the value it sends when pressed) or **any value**. Notes ignore velocity: a note trigger fires on every press of that note, since nobody can hit the same velocity on demand,
 - an **Any channel** checkbox.
 
 Choose one and press **Use this trigger**. **Listen again** waits for another message; **Cancel** (or Esc) keeps whatever was bound before.

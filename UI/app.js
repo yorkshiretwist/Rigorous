@@ -167,7 +167,7 @@
   function fmtB(m){
     var d=m.dev==='any'?'Any device':m.dev,c=m.ch==='any'?'any channel':'Ch '+m.ch,t;
     if(m.type==='cc')t='CC '+m.num+(m.val==='any'?'':' = '+m.val);
-    else if(m.type==='note')t='Note '+nn(m.num)+(m.val==='any'?'':', velocity '+m.val);
+    else if(m.type==='note')t='Note '+nn(m.num);
     else if(m.type==='pc')t='Program change '+m.num;
     else t='Pitch bend';
     return d+' · '+c+' · '+t;
@@ -195,7 +195,8 @@
   }
   function variants(g){
     var out=[],devs=[g.dev,'any'];
-    if(g.type==='cc'||g.type==='note')devs.forEach(function(d){[g.val,'any'].forEach(function(v){out.push({dev:d,type:g.type,num:g.num,val:v})})});
+    if(g.type==='note')devs.forEach(function(d){out.push({dev:d,type:'note',num:g.num,val:'any'})});
+    else if(g.type==='cc')devs.forEach(function(d){[g.val,'any'].forEach(function(v){out.push({dev:d,type:g.type,num:g.num,val:v})})});
     else if(g.type==='pc')devs.forEach(function(d){out.push({dev:d,type:'pc',num:g.num,val:null})});
     else devs.forEach(function(d){out.push({dev:d,type:'pb',num:null,val:'any'})});
     return out;
@@ -226,7 +227,7 @@
     if(!LS.got){$('lcancel').focus();return}
     var vs2=variants(LS.got);
     function labels(){vs2.forEach(function(v,i){$('lv'+i).textContent=fmtB(bindingOf(v))});
-      var v=vs2[LS.sel],t=v.val==='any'&&(v.type==='cc'||v.type==='note')?'"Any value" fires once when the value reaches 64 or more, so a button\'s press and release count as one.':v.type==='pb'?'Pitch bend uses "any value": it fires when the bend moves up through the middle.':'Fires only when exactly this message arrives.';
+      var v=vs2[LS.sel],t=v.type==='note'?'Fires whenever this note is pressed, whatever the velocity.':v.val==='any'&&v.type==='cc'?'"Any value" fires once when the value reaches 64 or more, so a button\'s press and release count as one.':v.type==='pb'?'Pitch bend uses "any value": it fires when the bend moves up through the middle.':'Fires only when exactly this message arrives.';
       $('lnote').textContent=t}
     labels();
     ldlg.querySelectorAll('input[name="lv"]').forEach(function(r){r.addEventListener('change',function(){LS.sel=+r.value;labels()})});
@@ -259,6 +260,7 @@
         if(b.type!=='pb'&&b.num!==m.num)return;
         var go=false;
         if(b.type==='pc')go=true;
+        else if(b.type==='note')go=m.val>0;  // a note press, whatever its velocity (a release arrives as velocity 0)
         else if(b.val!=='any')go=m.val===b.val;
         else{var prev=b._prev===undefined?(b.type==='pb'?-1:0):b._prev;go=b.type==='pb'?(m.val>=0&&prev<0):(m.val>=64&&prev<64);b._prev=m.val}
         if(go)fire(o,k);
