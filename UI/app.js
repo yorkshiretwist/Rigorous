@@ -286,34 +286,40 @@
     if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI learn</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis?' checked':'')+'> Open windows from an Open GUI trigger in the middle of the screen</label><p class="mute" style="font-size:11.5px;margin:4px 0 0">Only for plugin windows opened by a learned Open GUI trigger. When off, and for windows you open with the button, a window opens where it was last.</p>';
       $('centergui').addEventListener('change',function(e){settings.centerGuis=e.target.checked;saveSettings()});return}
     if(n.io){insp.innerHTML='<h3>Device node</h3><h2></h2><p class="mute">Hardware connection. Change devices and channels in Audio and MIDI settings.</p><button class="btn" id="opensettings">Audio and MIDI settings...</button>';insp.querySelector('h2').textContent=n.t;$('opensettings').addEventListener('click',openSettings);return}
-    var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name"><span class="tag f-'+n.f+'">'+n.f+'</span><button class="btn" id="preset" hidden>Reset</button>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';
+    var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name">'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';
     if(n.missing){h+='<p class="status-warn">This plugin could not be loaded. Its wires and settings are kept when you save.</p><p class="mono mute" style="font-size:11.5px;word-break:break-all">'+escapeHtml(n.path||'')+'</p><p class="mute" style="font-size:12px">'+escapeHtml(n.error||'')+'</p>'}
     else{
       if(n.ob&&n.ob.length>1){var cur=n.osh||n.auto;
         h+='<h3>Outputs</h3><div class="row"><label for="oshow">Outputs shown</label><select id="oshow">'+n.ob.map(function(end,i){return '<option value="'+end+'"'+(end===cur?' selected':'')+'>'+(i+1)+(i?' outputs':' output')+' ('+end+' ch)</option>'}).join('')+'</select></div><p class="mute" style="font-size:11.5px;margin-top:0">A plugin cannot tell Rigorous which outputs it has switched on, so choose here the same number as in the plugin. Wires to hidden outputs are kept.</p>';
       }
-      h+='<h3>Parameters</h3><input type="search" id="pfilter" placeholder="Filter parameters" aria-label="Filter parameters" style="margin-bottom:6px"><div id="paramlist"><p class="mute" style="font-size:12px">Loading...</p></div>';
       h+='<h3 style="margin-top:12px">MIDI learn</h3><table>'+lrow(n,'power','Power')+lrow(n,'bypass','Bypass')+(n.gui?lrow(n,'gui','Open GUI'):'')+'</table>';
+      h+='<h3 id="phdr" role="button" tabindex="0" aria-expanded="'+!!n.pOpen+'" style="margin-top:12px;cursor:pointer;user-select:none"></h3><div id="pbody"'+(n.pOpen?'':' hidden')+'><input type="search" id="pfilter" placeholder="Filter parameters" aria-label="Filter parameters" style="margin-bottom:6px"><div id="paramlist"><p class="mute" style="font-size:12px">Loading...</p></div></div>';
     }
     insp.innerHTML=h;
-    var pn=$('pname'),pr=$('preset');
-    pn.value=dispName(n);pn.placeholder=n.t;pn.title='Plugin: '+n.t;pr.hidden=!(n.name&&n.name.trim());pr.title='Back to "'+n.t+'"';
+    var pn=$('pname');
+    pn.value=dispName(n);pn.placeholder=n.t;pn.title='Plugin: '+n.t;
     pn.addEventListener('focus',function(){pn.select()});
-    pn.addEventListener('input',function(){var v=pn.value.trim();n.name=(v===''||v===n.t)?'':pn.value;var t=els[n.id].querySelector('.n');t.textContent=dispName(n);t.title=n.name?'Plugin: '+n.t:'';pr.hidden=!n.name;$('stat').textContent='Selected: '+dispName(n);markDirty()});
+    pn.addEventListener('input',function(){var v=pn.value.trim();n.name=(v===''||v===n.t)?'':pn.value;var t=els[n.id].querySelector('.n');t.textContent=dispName(n);t.title=n.name?'Plugin: '+n.t:'';$('stat').textContent='Selected: '+dispName(n);markDirty()});
     pn.addEventListener('blur',function(){if(pn.value.trim()==='')pn.value=n.t});
-    pr.addEventListener('click',function(){n.name='';markDirty();refresh(n);$('pname').focus()});
     var osel=$('oshow');
     if(osel)osel.addEventListener('change',function(){
       var v=+osel.value;n.osh=v===n.auto?0:v;
       var k=0;n.outs.forEach(function(p){if(p.type==='audio')p.on=k++<v});
       markDirty();refresh(n);
     });
+    var ph=$('phdr');
+    if(ph){
+      var setHdr=function(){ph.textContent=(n.pOpen?'\u25BE ':'\u25B8 ')+'Parameters'+(n.params?' ('+n.params.length+')':'');ph.setAttribute('aria-expanded',!!n.pOpen);$('pbody').hidden=!n.pOpen};
+      n.setHdr=setHdr;setHdr();
+      var tog=function(){n.pOpen=!n.pOpen;setHdr()};
+      ph.addEventListener('click',tog);ph.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tog()}});
+    }
     if(!n.missing)loadParams(n);
   }
   function loadParams(n){
     api.call('plugin.params',{nodeId:n.eid}).then(function(ps){
       if(selNode!==n.id||!$('paramlist'))return;
-      n.params=ps;renderParams(n,'');
+      n.params=ps;if(n.setHdr)n.setHdr();renderParams(n,'');
       $('pfilter').addEventListener('input',function(e){renderParams(n,e.target.value.toLowerCase())});
     }).catch(function(e){if($('paramlist'))$('paramlist').innerHTML='<p class="status-warn">'+escapeHtml(e.message)+'</p>'});
   }
@@ -541,6 +547,7 @@
     hint.hidden=true;stage.classList.remove('bad');delete stage.dataset.drag;drawWires();
   }
   stage.addEventListener('pointerdown',function(e){
+    if(e.button!==0)return;  // middle button pans the canvas (below), right button does nothing
     var wc=e.target.closest('.wchip'),wp=e.target.closest('path[data-c]');
     if(wc){selectWire(+wc.dataset.c);e.preventDefault();return}
     if(wp){selectWire(+wp.getAttribute('data-c'));e.preventDefault();return}
@@ -565,6 +572,17 @@
       var sr=stage.getBoundingClientRect(),bx=(e.clientX-sr.left)/zoom,by=(e.clientY-sr.top)/zoom,bel=document.createElement('div');bel.className='marq';bel.hidden=true;stage.appendChild(bel);
       drag={box:1,x0:bx,y0:by,sx:e.clientX,sy:e.clientY,el:bel,moved:false};stage.setPointerCapture(e.pointerId);e.preventDefault()}
   });
+  (function(){
+    var cv=$('canvas'),pan=null;
+    cv.addEventListener('mousedown',function(e){if(e.button===1)e.preventDefault()});  // no autoscroll circle
+    cv.addEventListener('pointerdown',function(e){
+      if(e.button!==1)return;
+      pan={x:e.clientX,y:e.clientY,l:cv.scrollLeft,t:cv.scrollTop};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';e.preventDefault();
+    });
+    cv.addEventListener('pointermove',function(e){if(!pan)return;cv.scrollLeft=pan.l-(e.clientX-pan.x);cv.scrollTop=pan.t-(e.clientY-pan.y)});
+    function end(e){if(!pan)return;pan=null;cv.style.cursor='';if(cv.hasPointerCapture(e.pointerId))cv.releasePointerCapture(e.pointerId)}
+    cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+  })();
   stage.addEventListener('pointermove',function(e){
     if(!drag){
       var tg=targetAt(e.clientX,e.clientY);paint(tg,'hot');
@@ -1064,11 +1082,25 @@
       T.bpm=obj.tempo||120;syncT();api.call('transport.tempo',{bpm:T.bpm}).catch(function(){});
       var cs=$('canvas');
       if(obj.view){zoom=obj.view.zoom||1;if(window.phFit)window.phFit();cs.scrollLeft=obj.view.scrollLeft||0;cs.scrollTop=obj.view.scrollTop||0}
+      addRecent(path);
       project.path=path;project.dirty=false;project.loading=false;updateTitle();setTimeout(function(){project.dirty=false;updateTitle()},300);
       selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();drawWires();
       var missing=nodes.filter(function(n){return n.missing}).length;
       say('Opened '+baseName(path)+(missing?' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)':''));
     }).catch(function(e){project.loading=false;say('Could not open the project: '+e.message)});
+  }
+  // the last two projects that were loaded, newest first (kept in the app settings)
+  function addRecent(p){if(!p)return;var r=(settings.recent||[]).filter(function(x){return x!==p});r.unshift(p);settings.recent=r.slice(0,2);saveSettings()}
+  function openRecent(p){
+    return confirmDiscard().then(function(ok){
+      if(!ok)return;
+      return host.openProjectPath(p).then(function(f){
+        var obj;
+        try{obj=JSON.parse(f.text)}catch(e){say('That file is not a Rigorous project');return}
+        if(obj.format!=='rigorous-project'&&obj.format!=='pluginhost-project'){say('That file is not a Rigorous project');return}
+        return loadProject(obj,f.path);
+      },function(){settings.recent=(settings.recent||[]).filter(function(x){return x!==p});saveSettings();say('Could not open '+baseName(p)+': the file is not there any more')});
+    });
   }
   function openProject(){
     return confirmDiscard().then(function(ok){
@@ -1084,7 +1116,7 @@
 
   // ---------- menus and toolbar ----------
   var MENUS=[
-    {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{t:'Exit',k:'exit'}]},
+    {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{recent:1},{sep:1},{t:'Exit',k:'exit'}]},
     {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'}]},
     {label:'Engine',items:[{t:'Audio and MIDI settings...',k:'settings'},{t:'Scan for plugins...',k:'scan'},{sep:1},{t:'Close all plugin windows',k:'closeall'},{t:'Panic (all notes off)',k:'panic'}]},
     {label:'Help',items:[{t:'About Rigorous',k:'about'},{t:'Where is the engine log?',k:'log'}]}];
@@ -1098,21 +1130,33 @@
   function aboutDlg(){
     host.version().then(function(v){dialog('About Rigorous',520,'<h2 style="margin:0 0 6px">Rigorous '+escapeHtml(v)+'</h2><p>A patch canvas for VST3 and CLAP plugins. Wire audio and MIDI between plugins and your audio interface, and save the whole setup as a file.</p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig.</p>',[{label:'Close',primary:true}])});
   }
+  function recentItems(){
+    var r=(settings.recent||[]);
+    var out=[{head:1,t:'Recent files'}];
+    if(!r.length)out.push({head:1,t:'(none yet)'});
+    r.forEach(function(p){out.push({t:baseName(p),k:'recent',path:p})});
+    return out;
+  }
   (function(){
     var bar=$('menubar'),open=null;
     MENUS.forEach(function(m,mi){
       var w=document.createElement('span');w.className='mwrap';
       w.innerHTML='<span class="mtop" role="menuitem" tabindex="0" aria-haspopup="true" aria-expanded="false"></span><div class="menu dd" role="menu" hidden></div>';
       var top=w.querySelector('.mtop'),dd=w.querySelector('.dd');top.textContent=m.label;
-      m.items.forEach(function(it){
+      function fill(){dd.innerHTML='';m.items.forEach(function(it0){
+        var its=it0.recent?recentItems():[it0];
+        its.forEach(function(it){
         var d=document.createElement('div');
+        if(it.head){d.className='mhead';d.setAttribute('role','presentation');d.textContent=it.t;d.style.cssText='padding:4px 12px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em';dd.appendChild(d);return}
         if(it.sep){d.className='sep';d.setAttribute('role','separator')}
         else{d.setAttribute('role','menuitem');d.tabIndex=0;d.innerHTML='<span></span><span class="kbd"></span>';d.firstChild.textContent=it.t;d.lastChild.textContent=it.kbd||'';
-          d.addEventListener('click',function(){close();runCmd(it.k)});
-          d.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();close();runCmd(it.k)}else if(e.key==='Escape'){close();top.focus()}else if(e.key==='ArrowDown'){e.preventDefault();var n=d.nextElementSibling;while(n&&n.classList.contains('sep'))n=n.nextElementSibling;if(n)n.focus()}else if(e.key==='ArrowUp'){e.preventDefault();var p=d.previousElementSibling;while(p&&p.classList.contains('sep'))p=p.previousElementSibling;if(p)p.focus()}});}
+          d.title=it.path||'';d.addEventListener('click',function(){close();if(it.k==='recent')openRecent(it.path);else runCmd(it.k)});
+          d.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();close();if(it.k==='recent')openRecent(it.path);else runCmd(it.k)}else if(e.key==='Escape'){close();top.focus()}else if(e.key==='ArrowDown'){e.preventDefault();var n=d.nextElementSibling;while(n&&n.classList.contains('sep'))n=n.nextElementSibling;if(n)n.focus()}else if(e.key==='ArrowUp'){e.preventDefault();var p=d.previousElementSibling;while(p&&p.classList.contains('sep'))p=p.previousElementSibling;if(p)p.focus()}});}
         dd.appendChild(d);
-      });
-      function show(){close();dd.hidden=false;top.setAttribute('aria-expanded','true');open={dd:dd,top:top};var f=dd.querySelector('[role=menuitem]');if(f)f.focus()}
+        });
+      })}
+      fill();
+      function show(){close();fill();dd.hidden=false;top.setAttribute('aria-expanded','true');open={dd:dd,top:top};var f=dd.querySelector('[role=menuitem]');if(f)f.focus()}
       top.addEventListener('click',function(e){e.stopPropagation();if(open&&open.dd===dd)close();else show()});
       top.addEventListener('mouseenter',function(){if(open&&open.dd!==dd)show()});
       top.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '||e.key==='ArrowDown'){e.preventDefault();show()}});

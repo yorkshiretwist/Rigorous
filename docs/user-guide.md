@@ -5,7 +5,7 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 ## The window
 
 - **Menu bar:** File, View, Engine and Help.
-- **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom; Panic.
+- **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom. The **Panic** button is at the right end of the menu bar. **File > Recent files** lists the last two projects you opened.
 - **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click a group's title to fold or unfold it. Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** (top left) to show just those. **Scan...** is at the top right. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
 - **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
 - **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI learn actions.
@@ -104,7 +104,7 @@ Good to know:
 
 - **View > Auto layout** arranges the plugins left to right in signal order with room around each one and as few crossed wires as it can manage, then fits the view. It is a one-off command: you can still drag plugins afterwards. It overwrites positions you set by hand, and there is no undo yet.
 - **Zoom** with the - and + buttons (25% to 200%); **Zoom to fit** shows every plugin.
-- **Panic** (toolbar) sends "all notes off" to every plugin.
+- **Panic** (right end of the menu bar) sends "all notes off" to every plugin.
 
 ## Keyboard
 

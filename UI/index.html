@@ -9,14 +9,13 @@
 </head>
 <body>
 <div class="win" id="appwin">
-  <div class="menubar" id="menubar" role="menubar"></div>
+  <div class="menubar" id="menubar" role="menubar"><button class="btn danger" id="tbPanic" title="Panic: send all notes off to every plugin" style="order:99;margin-left:auto;padding:1px 10px;font-size:11.5px">Panic</button></div>
   <div class="toolbar">
     <button class="btn" id="tbOpen">Open</button><button class="btn" id="tbSave">Save</button><span class="sep"></span>
     <button class="pill" id="audpill" title="Audio and MIDI settings" style="cursor:pointer"><span class="dot" style="background:var(--mute)"></span><span id="audtxt">Audio stopped</span></button>
     <span class="tport" id="tempo"></span>
     <span style="flex:1"></span>
     <span class="zoomgrp" role="group" aria-label="Canvas zoom"><button class="btn" id="zout" title="Zoom out" aria-label="Zoom out">&minus;</button><span class="zval" id="zval" aria-live="polite">100%</span><button class="btn" id="zin" title="Zoom in" aria-label="Zoom in">+</button></span><button class="btn" id="zfit" title="Fit all plugins in view">Zoom to fit</button>
-    <button class="btn danger" id="tbPanic" title="Send all notes off to every plugin">Panic (all notes off)</button>
   </div>
   <div class="app" id="app">
     <aside class="side">
