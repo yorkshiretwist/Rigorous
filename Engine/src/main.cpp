@@ -130,14 +130,40 @@ static void bringToFront(HWND h) {
   if (attached) AttachThreadInput(other, me, FALSE);
 }
 
-// Centres the window on the work area of the main (primary) monitor, or puts it where it was last (kept on a screen that still exists).
+// The app's own window: this process's parent owns it. Its monitor is the one new plugin windows are centred on.
+#include <tlhelp32.h>
+static DWORD parentProcessId() {
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  DWORD me = GetCurrentProcessId(), parent = 0;
+  PROCESSENTRY32W pe{sizeof pe};
+  if (snap != INVALID_HANDLE_VALUE) {
+    for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) if (pe.th32ProcessID == me) { parent = pe.th32ParentProcessID; break; }
+    CloseHandle(snap);
+  }
+  return parent;
+}
+static HWND findAppWindow() {
+  struct Ctx { DWORD pid; HWND found; } ctx{parentProcessId(), nullptr};
+  if (!ctx.pid) return nullptr;
+  EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+    Ctx* c = reinterpret_cast<Ctx*>(lp);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid == c->pid && IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, GW_OWNER) == nullptr && GetWindowTextLengthW(h) > 0) { c->found = h; return FALSE; }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&ctx));
+  return ctx.found;
+}
+
+// Centres the window on the work area of the monitor Rigorous is on (the main monitor if that cannot be told), or puts it where it was last (kept on a screen that still exists).
 static void placeWindow(HWND h, bool center, bool havePos, int x, int y) {
   RECT r{};
   GetWindowRect(h, &r);
   int w = r.right - r.left, ht = r.bottom - r.top;
   if (center) {
     MONITORINFO mi{sizeof mi};
-    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    HWND app = findAppWindow();
+    GetMonitorInfoW(app ? MonitorFromWindow(app, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
     x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - w) / 2;
     y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - ht) / 2;
   } else if (havePos) {
