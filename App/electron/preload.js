@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const listeners = [];
 ipcRenderer.on('engine:event', (e, name, params) => listeners.forEach((l) => l(name, params)));
@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('host', {
   setTitle: (t) => ipcRenderer.invoke('app:setTitle', t),
   setDirty: (d) => ipcRenderer.invoke('app:setDirty', d),
   quit: () => ipcRenderer.invoke('app:quit'),
+  setScale: (f) => { try { webFrame.setZoomFactor(f); } catch (e) { /* ignore */ } },
   version: () => ipcRenderer.invoke('app:version'),
   metrics: () => ipcRenderer.invoke('app:metrics'),
   logPath: () => ipcRenderer.invoke('app:logPath'),

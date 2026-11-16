@@ -17,6 +17,9 @@
   var project={path:null,dirty:false,loading:false};
   var scanData={plugins:[],failed:[]};
   var settings={};
+  // preferences live in the app settings file, so they are the same for every project
+  var PREF_DEF={centerGuis:true,confirmDelete:true,confirmExit:true,reopenLast:false,autosaveMin:0,snapGrid:false,wireStyle:'curved',chipsHover:false,defaultZoom:100,rememberWinPos:true,autoStartAudio:true,autoReconnect:true,uiScale:100,theme:'dark',colourBlind:false,reduceMotion:false,rescanOnStart:false,recentCount:10};
+  function pref(k){return settings[k]!==undefined?settings[k]:PREF_DEF[k]}
   var audioState={running:false,inputs:0,outputs:0};
   var engineInfo={platform:'windows',pluginWindows:true};
   function ch(prefix,labels,type,off){return labels.map(function(l,i){var p={id:prefix+i,label:l,type:type,on:!(off&&off.indexOf(i)>-1)};if(type==='audio')p.pg=Math.floor(i/2);return p})}
@@ -32,7 +35,7 @@
   function baseName(p){return String(p||'').split(/[\\/]/).pop()}
   function updateTitle(){
     var t=(project.path?baseName(project.path):'Untitled')+(project.dirty?' *':'')+' - Rigorous';
-    if(host){host.setTitle(t);host.setDirty(project.dirty)}document.title=t;
+    if(host){host.setTitle(t);host.setDirty(project.dirty&&pref('confirmExit'))}document.title=t;
   }
   function markDirty(){if(project.loading)return;if(!project.dirty){project.dirty=true;updateTitle()}}
 
@@ -99,20 +102,31 @@
     if(box&&box.classList.contains('sc')){var b=box.getBoundingClientRect();y=Math.max(b.top+8,Math.min(b.bottom-8,y))}
     return [(r.left-s.left+r.width/2)/zoom,(y-s.top)/zoom];
   }
-  function cubic(a,b,ya,yb){var dx=Math.max(60,Math.abs(b[0]-a[0])/2);return 'M'+a[0]+','+a[1]+' C'+(a[0]+dx)+','+ya+' '+(b[0]-dx)+','+yb+' '+b[0]+','+b[1]}
+  function cubic(a,b,ya,yb){if(pref('wireStyle')==='straight')return 'M'+a[0]+','+ya+' L'+b[0]+','+yb;var dx=Math.max(60,Math.abs(b[0]-a[0])/2);return 'M'+a[0]+','+a[1]+' C'+(a[0]+dx)+','+ya+' '+(b[0]-dx)+','+yb+' '+b[0]+','+b[1]}
   function nn(v){return ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][v%12]+(Math.floor(v/12)-1)}
   function fsum(f){if(!f)return '';var p=[];if(f.ch!=='any')p.push('Ch '+f.ch);if(f.lo>0||f.hi<127)p.push(nn(f.lo)+'-'+nn(f.hi));if(f.tr)p.push((f.tr>0?'+':'')+f.tr);
     var s=[];if(!f.allow.pc)s.push('PC');if(!f.allow.cc)s.push('CC');if(!f.allow.pb)s.push('bend');if(!f.allow.notes)s.push('notes');if(s.length)p.push('no '+s.join('/'));return p.join(' · ')}
   function mk(tag,cls,d,id){var p=document.createElementNS('http://www.w3.org/2000/svg',tag);p.setAttribute('d',d);p.setAttribute('class',cls);if(id)p.setAttribute('data-c',id);svg.appendChild(p);return p}
   var tmp=null,GAP=2.6;
+  // the end handles of the selected wire live in their own svg above the panes (the panes would cover them in the wire layer)
+  var hsvg=document.createElementNS('http://www.w3.org/2000/svg','svg');hsvg.setAttribute('class','wires whs');stage.appendChild(hsvg);
+  function wireEnds(c){
+    var A=c.pa.map(function(p){return pt(c.a,p)}),B=c.pb.map(function(p){return pt(c.b,p)});
+    if(A.some(function(x){return !x})||B.some(function(x){return !x}))return null;
+    var ma=A.reduce(function(s,x){return s+x[1]},0)/A.length,mb=B.reduce(function(s,x){return s+x[1]},0)/B.length;
+    if(A.length===2&&B.length===2)return {s:[A[0][0],ma],e:[B[0][0],mb]};
+    if(A.length===1&&B.length===2)return {s:A[0],e:[B[0][0],mb]};
+    return {s:A[0],e:B[0]};
+  }
+  function mkHandle(pos,end,c){var h=document.createElementNS('http://www.w3.org/2000/svg','circle');h.setAttribute('cx',pos[0]);h.setAttribute('cy',pos[1]);h.setAttribute('r',7);h.setAttribute('class','wh '+c.type);h.setAttribute('data-c',c.id);h.setAttribute('data-end',end);var t=document.createElementNS('http://www.w3.org/2000/svg','title');t.textContent=end==='a'?'Drag to change the source of this wire':'Drag to change the target of this wire';h.appendChild(t);hsvg.appendChild(h)}
   function isOff(c){return !c.en||!byId(c.a).power||!byId(c.b).power}
   var SLID='<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
   function drawWires(){syncGraph();
-    svg.innerHTML='';stage.querySelectorAll('.wchip').forEach(function(c){c.remove()});
+    svg.innerHTML='';hsvg.innerHTML='';stage.querySelectorAll('.wchip').forEach(function(c){c.remove()});
     conns.forEach(function(c){
       var A=c.pa.map(function(p){return pt(c.a,p)}),B=c.pb.map(function(p){return pt(c.b,p)});
       if(A.some(function(x){return !x})||B.some(function(x){return !x}))return;
-      var cls=c.type+(isOff(c)?' off':'')+(c.id===selWire?' sel':'');
+      var moving=tmp&&tmp.re===c.id,cls=c.type+(isOff(c)?' off':'')+(c.id===selWire?' sel':'')+(moving?' ghost':'');
       var ma=A.reduce(function(s,x){return s+x[1]},0)/A.length,mb=B.reduce(function(s,x){return s+x[1]},0)/B.length;
       if(A.length===2&&B.length===2){
         /* a stereo pair is one thick wire between the centres of the two L/R bars, with a dividing line down the middle */
@@ -127,6 +141,7 @@
         A.forEach(function(a,k){var b=B[Math.min(k,B.length-1)];mk('path',cls,cubic(a,b,a[1],b[1]),c.id)});
         ma=A[0][1];mb=B[0][1];
       }
+      if(c.id===selWire&&!tmp){var we=wireEnds(c);if(we){mkHandle(we.s,'a',c);mkHandle(we.e,'b',c)}}
       var cx=(A[0][0]+B[0][0])/2,cy=(ma+mb)/2,chip=document.createElement('button');
       chip.className='wchip '+c.type+(c.id===selWire?' sel':'')+(!c.en?' dis':'')+(c.type==='midi'&&fsum(c.filter)?' act':'');
       chip.dataset.c=c.id;chip.style.left=cx+'px';chip.style.top=cy+'px';chip.innerHTML=SLID;
@@ -134,6 +149,8 @@
     });
     if(tmp){var ta=tmp.rev?tmp.b:tmp.a,tb=tmp.rev?tmp.a:tmp.b,td=cubic(ta,tb,ta[1],tb[1]);mk('path','tmp '+tmp.t+(tmp.ps.length===2?' pair':''),td);if(tmp.ps.length===2)mk('path','div',td)}
   }
+  stage.addEventListener('pointerover',function(e){var p=pref('chipsHover')&&e.target.closest&&e.target.closest('path[data-c]');if(!p)return;var ch=stage.querySelector('.wchip[data-c="'+p.getAttribute('data-c')+'"]');if(ch)ch.classList.add('hov')});
+  stage.addEventListener('pointerout',function(e){if(e.target.closest&&e.target.closest('path[data-c]'))stage.querySelectorAll('.wchip.hov').forEach(function(c){c.classList.remove('hov')})});
   function selectWire(id){selWire=id;selNode='';multi=[];Object.keys(els).forEach(function(k){els[k].classList.remove('sel')});inspect();drawWires()}
   function flashDot(el,pid){var i=el.querySelector('.port[data-p="'+pid+'"] i');if(!i)return;i.classList.add('fl');clearTimeout(i._fl);i._fl=setTimeout(function(){i.classList.remove('fl')},160)}
   // a selected or dragged pane comes to the front (panes stay below the monitor windows, which start at z-index 60)
@@ -149,7 +166,7 @@
   function toggleGui(n,fromMidi){
     if(n.missing||n.eid===undefined)return Promise.resolve();
     if(n.guiOpen){return api.call('plugin.guiClose',{nodeId:n.eid}).then(function(){n.guiOpen=false;refresh(n)})}
-    var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(fromMidi&&settings.centerGuis!==false)p.center=2;else if(n.guiPos){p.x=n.guiPos[0];p.y=n.guiPos[1]}
+    var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(fromMidi&&pref('centerGuis'))p.center=2;else if(n.guiPos&&pref('rememberWinPos')){p.x=n.guiPos[0];p.y=n.guiPos[1]}
     return api.call('plugin.guiOpen',p).then(function(r){n.guiOpen=true;
       if(r&&r.selfScale&&!n.selfDpi){n.selfDpi=true;settings.selfDpi=settings.selfDpi||{};settings.selfDpi[n.uid]=true;saveSettings();markDirty();say(dispName(n)+' scales its own window: remembered for next time')}
       refresh(n)}).catch(function(e){say(e.message)});
@@ -524,8 +541,8 @@
     var c=selWire&&wireById(selWire),n=byId(selNode);
     Object.keys(els).forEach(function(k){els[k].classList.toggle('sel',k===selNode||multi.indexOf(k)>-1)});
     if(c){inspectWire(c);return}
-    if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI triggers</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis!==false?' checked':'')+'> Open windows from an Open GUI trigger centred and full screen</label>';
-      $('centergui').addEventListener('change',function(e){settings.centerGuis=e.target.checked;saveSettings()});return}
+    if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI triggers</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table>';
+      return}
     if(n.io){insp.innerHTML='<h3>Device node</h3><h2></h2><p class="mute">Hardware connection. Change devices and channels in Audio and MIDI settings.</p><button class="btn" id="opensettings">Audio and MIDI settings...</button>';insp.querySelector('h2').textContent=n.t;$('opensettings').addEventListener('click',openSettings);return}
     var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name">'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';
     if(n.missing){h+='<p class="status-warn">This plugin could not be loaded. Its wires and settings are kept when you save.</p><p class="mono mute" style="font-size:11.5px;word-break:break-all">'+escapeHtml(n.path||'')+'</p><p class="mute" style="font-size:12px">'+escapeHtml(n.error||'')+'</p>'}
@@ -657,7 +674,7 @@
 
   // delete confirmation (in-page modal)
   var cdlg=$('cdlg');
-  function askDelete(n){delId=n.id;$('cmsg').textContent='Delete "'+dispName(n)+'" and its wires? Its settings and state are lost unless you reopen a saved project.';cdlg.classList.add('on');$('ccancel').focus()}
+  function askDelete(n){if(!pref('confirmDelete')){removeNodeUi(n);say(dispName(n)+' deleted');inspect();drawWires();return}delId=n.id;$('cmsg').textContent='Delete "'+dispName(n)+'" and its wires? Its settings and state are lost unless you reopen a saved project.';cdlg.classList.add('on');$('ccancel').focus()}
   function closeC(){cdlg.classList.remove('on');delId=null}
   $('ccancel').addEventListener('click',closeC);
   cdlg.addEventListener('click',function(e){if(e.target===cdlg)closeC()});
@@ -832,7 +849,15 @@
   }
   stage.addEventListener('pointerdown',function(e){
     if(e.button!==0)return;  // middle button pans the canvas (below), right button does nothing
-    var wc=e.target.closest('.wchip'),wp=e.target.closest('path[data-c]');
+    var wh=e.target.closest&&e.target.closest('.wh'),wc=e.target.closest('.wchip'),wp=e.target.closest('path[data-c]');
+    if(wh){
+      var rc=wireById(+wh.getAttribute('data-c')),re=wh.getAttribute('data-end'),we=rc&&wireEnds(rc);
+      if(!we)return;
+      var fixed=re==='b';  // dragging the target end keeps the source end where it is
+      tmp={from:fixed?rc.a:rc.b,ps:(fixed?rc.pa:rc.pb).slice(),t:rc.type,a:fixed?we.s:we.e,b:fixed?we.e:we.s,rev:!fixed,re:rc.id,end:re};
+      drag={wire:1};stage.dataset.drag=tmp.ps.length===2?'pair':'single';markCands();paint(null);say2(re==='b'?'Move the target of this wire':'Move the source of this wire','',e);
+      stage.setPointerCapture(e.pointerId);e.preventDefault();drawWires();return;
+    }
     if(wc){selectWire(+wc.dataset.c);e.preventDefault();return}
     if(wp){selectWire(+wp.getAttribute('data-c'));e.preventDefault();return}
     if(e.target.closest('.gear')||e.target.closest('.wb'))return;
@@ -896,6 +921,7 @@
     }
     if(drag.group){
       var sr1=stage.getBoundingClientRect(),dx=(e.clientX-sr1.left)/zoom-drag.cx,dy=(e.clientY-sr1.top)/zoom-drag.cy;
+      if(pref('snapGrid')){dx=Math.round(dx/20)*20;dy=Math.round(dy/20)*20}
       drag.group.forEach(function(g){dx=Math.max(dx,-g.x);dy=Math.max(dy,-g.y)});
       drag.group.forEach(function(g){g.n.x=g.x+dx;g.n.y=g.y+dy;els[g.n.id].style.left=g.n.x+'px';els[g.n.id].style.top=g.n.y+'px'});
       if(window.phFit)window.phFit();drawWires();return;
@@ -921,6 +947,7 @@
       drawWires();return;
     }
     var sr3=stage.getBoundingClientRect();drag.n.x=Math.max(0,(e.clientX-sr3.left)/zoom-drag.ox);drag.n.y=Math.max(0,(e.clientY-sr3.top)/zoom-drag.oy);
+    if(pref('snapGrid')){drag.n.x=Math.round(drag.n.x/20)*20;drag.n.y=Math.round(drag.n.y/20)*20}
     els[drag.n.id].style.left=drag.n.x+'px';els[drag.n.id].style.top=drag.n.y+'px';if(window.phFit)window.phFit();drawWires();
   });
   stage.addEventListener('pointerleave',function(){if(!drag){paint(null);hint.hidden=true}});
@@ -928,6 +955,16 @@
   stage.addEventListener('pointerup',function(e){
     if(drag&&drag.wire){
       var tg=targetAt(e.clientX,e.clientY),j=judge(tg);
+      if(tmp.re){
+        // re-end an existing wire: only its source or target changes; its filter, enable switch and MIDI triggers stay
+        var rw=wireById(tmp.re);
+        if(rw&&j&&j.ok){
+          var same=function(x){return x!==rw&&x.a===(tmp.rev?tg.nd:rw.a)&&x.b===(tmp.rev?rw.b:tg.nd)&&x.pa.join()===(tmp.rev?tg.ports:rw.pa).join()&&x.pb.join()===(tmp.rev?rw.pb:tg.ports).join()};
+          if(conns.some(same))say('That connection already exists');
+          else{if(tmp.rev){rw.a=tg.nd;rw.pa=tg.ports.slice()}else{rw.b=tg.nd;rw.pb=tg.ports.slice()}markDirty();say(tmp.rev?'Wire source changed':'Wire target changed')}
+        }else if(j)say(j.msg);
+        endWire();inspect();return;
+      }
       if(j&&j.ok){
         var oa=tmp.rev?tg.ports:tmp.ps,ia=tmp.rev?tmp.ps:tg.ports,on=tmp.rev?tg.nd:tmp.from,inn=tmp.rev?tmp.from:tg.nd;
         if(!dup(on,oa,inn,ia)){var c=link(on,oa,inn,ia,tmp.t);selWire=c.id;selNode='';say(ia.length===2?(oa.length===1?'Mono wire created (sent to both ports of the pair)':'Stereo wire created (L+R)'):'Wire created');endWire();inspect();return}
@@ -1097,26 +1134,32 @@
       });
     }
   });
+  // colours for the waveform and meter canvases: very faint grid lines, and a dark green waveform on the light theme
+  function mcol(){
+    var light=document.documentElement.dataset.theme==='light',cs=getComputedStyle(document.documentElement);
+    return {grid:light?'rgba(22,26,33,.08)':'rgba(231,233,238,.07)',text:cs.getPropertyValue('--mute').trim()||'#8d95a3',track:light?'rgba(22,26,33,.09)':'#161a20',peak:light?'#161a21':'#e7e9ee',wave:light?(cs.getPropertyValue('--midi').trim()||'#067a66'):'#f0a73a',fg:light?'#161a21':'#e7e9eec0'};
+  }
   function drawAudio(m,off){
     var cv=m.cv,ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return;
     var dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
     if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
     var ax=18,top=4,lh=(h-ax-top)/m.lanes,left=34,pw=w-left-6;
+    var C=mcol();
     ctx.font='10px monospace';ctx.textBaseline='middle';
-    ctx.strokeStyle='#232832';ctx.fillStyle='#8d95a3';ctx.lineWidth=1;
+    ctx.strokeStyle=C.grid;ctx.fillStyle=C.text;ctx.lineWidth=1;
     for(var s=0;s<=10;s+=1){var gx=left+pw*(1-s/10);ctx.beginPath();ctx.moveTo(Math.round(gx)+.5,top);ctx.lineTo(Math.round(gx)+.5,h-ax);ctx.stroke();
       if(s%2===0){ctx.textAlign=s===10?'left':s===0?'right':'center';ctx.fillText(s===0?'now':'-'+s+'s',gx,h-ax/2)}}
     for(var L=0;L<m.lanes;L++){
       var y0=top+L*lh,mid=y0+lh/2,amp=lh/2-4;
-      ctx.strokeStyle='#232832';ctx.beginPath();ctx.moveTo(left,Math.round(mid)+.5);ctx.lineTo(left+pw,Math.round(mid)+.5);ctx.stroke();
-      ctx.fillStyle='#8d95a3';ctx.textAlign='right';ctx.fillText(m.lanes===2||m.c.dev?chName(m.c.a,m.c.pa[L]):'Mono',left-6,mid);
-      ctx.fillStyle='#f0a73a';
+      ctx.strokeStyle=C.grid;ctx.beginPath();ctx.moveTo(left,Math.round(mid)+.5);ctx.lineTo(left+pw,Math.round(mid)+.5);ctx.stroke();
+      ctx.fillStyle=C.text;ctx.textAlign='right';ctx.fillText(m.lanes===2||m.c.dev?chName(m.c.a,m.c.pa[L]):'Mono',left-6,mid);
+      ctx.fillStyle=C.wave;
       for(var x=0;x<pw;x++){var a=Math.floor(x/pw*m.N),b=Math.max(a+1,Math.floor((x+1)/pw*m.N)),lo=0,hi=0;
         for(var q=a;q<b;q++){var ix=(m.head+q)%m.N;if(m.mx[L][ix]>hi)hi=m.mx[L][ix];if(m.mn[L][ix]<lo)lo=m.mn[L][ix]}
         var yh=mid-Math.min(1,hi)*amp,yl=mid-Math.max(-1,lo)*amp;ctx.fillRect(left+x,yh,1,Math.max(1,yl-yh))}
     }
-    if(off){ctx.fillStyle='#e7e9eec0';ctx.textAlign='center';ctx.font='12px sans-serif';ctx.fillText('Wire disabled',left+pw/2,top+(h-ax-top)/2-16)}
+    if(off){ctx.fillStyle=C.fg;ctx.textAlign='center';ctx.font='12px sans-serif';ctx.fillText('Wire disabled',left+pw/2,top+(h-ax-top)/2-16)}
     drawMeter(m,off);
   }
   // Level meter: one bar per channel, from -infinity to +6 dB. The scale is linear in dB from -60 dB; anything lower sits at the -infinity end.
@@ -1146,32 +1189,33 @@
     meterLevels(m,off);
     var ax=18,top=4,ph=h-ax-top;
     var ticks=[[MDB_HI,'+6'],[0,'0'],[-6,'-6'],[-12,'-12'],[-24,'-24'],[-36,'-36'],[-48,'-48'],[MDB_LO,'-∞']];
+    var C=mcol();
     ctx.font='10px monospace';ctx.textBaseline='middle';
     function frac(db){return (Math.max(MDB_LO,Math.min(MDB_HI,db))-MDB_LO)/(MDB_HI-MDB_LO)}
     if(m.lanes>4){
       // horizontal: the bar sits in the middle of its channel's lane (same rows as the waveform), scale along the bottom
       var x0=8,bw=w-x0-10,lh=ph/m.lanes,th=Math.max(3,Math.min(14,lh-4));
       var sel=[[MDB_HI,'+6'],[0,''],[-12,'-12'],[-24,'-24'],[-48,'-48'],[MDB_LO,'-∞']];
-      sel.forEach(function(t,i){var x=Math.round(x0+bw*frac(t[0]))+.5;ctx.strokeStyle='#2b303a';ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();
-        ctx.fillStyle='#8d95a3';ctx.textAlign=i===0?'right':i===sel.length-1?'left':'center';ctx.fillText(t[1],x,h-ax/2)});
+      sel.forEach(function(t,i){var x=Math.round(x0+bw*frac(t[0]))+.5;ctx.strokeStyle=C.grid;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();
+        ctx.fillStyle=C.text;ctx.textAlign=i===0?'right':i===sel.length-1?'left':'center';ctx.fillText(t[1],x,h-ax/2)});
       var gr=meterGradient(ctx,x0,0,x0+bw,0);
       for(var L=0;L<m.lanes;L++){
         var y=top+L*lh+(lh-th)/2;
-        ctx.fillStyle='#161a20';ctx.fillRect(x0,y,bw,th);
+        ctx.fillStyle=C.track;ctx.fillRect(x0,y,bw,th);
         ctx.fillStyle=gr;ctx.fillRect(x0,y,bw*frac(m.lv[L]),th);
-        if(m.pk[L]>MDB_LO){ctx.fillStyle='#e7e9ee';ctx.fillRect(Math.round(x0+bw*frac(m.pk[L]))-1,y,2,th)}
+        if(m.pk[L]>MDB_LO){ctx.fillStyle=C.peak;ctx.fillRect(Math.round(x0+bw*frac(m.pk[L]))-1,y,2,th)}
       }
       return;
     }
     var scaleW=34,bwv=14,gap=8;
-    ticks.forEach(function(t){var y=Math.round(top+ph*(1-frac(t[0])))+.5;ctx.fillStyle='#8d95a3';ctx.textAlign='right';ctx.fillText(t[1],scaleW-6,y);ctx.strokeStyle='#2b303a';ctx.beginPath();ctx.moveTo(scaleW-3,y);ctx.lineTo(w,y);ctx.stroke()});
+    ticks.forEach(function(t){var y=Math.round(top+ph*(1-frac(t[0])))+.5;ctx.fillStyle=C.text;ctx.textAlign='right';ctx.fillText(t[1],scaleW-6,y);ctx.strokeStyle=C.grid;ctx.beginPath();ctx.moveTo(scaleW-3,y);ctx.lineTo(w,y);ctx.stroke()});
     var gv=meterGradient(ctx,0,top+ph,0,top);
     for(var V=0;V<m.lanes;V++){
       var x=scaleW+gap+V*(bwv+gap/2),yv=top+ph*(1-frac(m.lv[V]));
-      ctx.fillStyle='#161a20';ctx.fillRect(x,top,bwv,ph);
+      ctx.fillStyle=C.track;ctx.fillRect(x,top,bwv,ph);
       ctx.fillStyle=gv;ctx.fillRect(x,yv,bwv,top+ph-yv);
-      if(m.pk[V]>MDB_LO){ctx.fillStyle='#e7e9ee';ctx.fillRect(x,Math.round(top+ph*(1-frac(m.pk[V]))),bwv,2)}
-      ctx.fillStyle='#8d95a3';ctx.textAlign='center';ctx.fillText(String(V+1),x+bwv/2,h-ax/2);
+      if(m.pk[V]>MDB_LO){ctx.fillStyle=C.peak;ctx.fillRect(x,Math.round(top+ph*(1-frac(m.pk[V]))),bwv,2)}
+      ctx.fillStyle=C.text;ctx.textAlign='center';ctx.fillText(String(V+1),x+bwv/2,h-ax/2);
     }
   }
 
@@ -1327,8 +1371,8 @@
       var oldI=AVAIL_IN.join('|'),oldO=AVAIL_OUT.join('|');
       AVAIL_IN=r[0].map(function(a){return a.name});AVAIL_OUT=r[1].map(function(a){return a.name});audioDevs=r[2];
       var p=Promise.resolve();
-      if(ENAB_IN.some(function(n){return AVAIL_IN.indexOf(n)>-1&&DEVS.indexOf(n)<0})||DEVS.some(function(n){return AVAIL_IN.indexOf(n)<0}))p=p.then(function(){return setMidi(ENAB_IN)});
-      if(ENAB_OUT.some(function(n){return AVAIL_OUT.indexOf(n)>-1&&DEVS_OUT.indexOf(n)<0})||DEVS_OUT.some(function(n){return AVAIL_OUT.indexOf(n)<0}))p=p.then(function(){return setMidiOut(ENAB_OUT)});
+      if((pref('autoReconnect')&&ENAB_IN.some(function(n){return AVAIL_IN.indexOf(n)>-1&&DEVS.indexOf(n)<0}))||DEVS.some(function(n){return AVAIL_IN.indexOf(n)<0}))p=p.then(function(){return setMidi(ENAB_IN)});
+      if((pref('autoReconnect')&&ENAB_OUT.some(function(n){return AVAIL_OUT.indexOf(n)>-1&&DEVS_OUT.indexOf(n)<0}))||DEVS_OUT.some(function(n){return AVAIL_OUT.indexOf(n)<0}))p=p.then(function(){return setMidiOut(ENAB_OUT)});
       return p.then(function(){if(oldI!==AVAIL_IN.join('|')||oldO!==AVAIL_OUT.join('|'))ensureIo()});
     }).catch(function(){});
   }
@@ -1391,16 +1435,19 @@
     var nIn=run&&audioState.inputs>0?audioState.inputs:(ain?ain.outs.length:ai.inputs);
     var nOut=run?audioState.outputs:(aout?aout.ins.length:(ai.outputs||(settings.audio?2:0)));
     var useIn=run&&audioState.inputs>0;
+        function wired(id){return conns.some(function(c){return c.a===id||c.b===id})}
+    // the selected audio device is always shown; a MIDI device only while it is enabled in Audio and MIDI settings (or while it still has wires)
+    function vis(id,enabled){return enabled||wired(id)||!!project.loading}
     setIo('ain',nIn>0,function(){return {eid:'audio-in',t:'Audio input',io:1,x:30,y:40,power:useIn,dn:useIn?'':(run?'Off':'Audio stopped'),ins:[],outs:ch('o',ioNames('In ',nIn),'audio')}});
     setIo('aout',nOut>0,function(){return {eid:'audio-out',t:'Main out',io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:60,power:run,dn:run?'':'Audio stopped',ins:ch('i',ioNames('Out ',nOut),'audio'),outs:[]}});
     var inN=union(AVAIL_IN,ENAB_IN,EXTRA_IN),outN=union(AVAIL_OUT,ENAB_OUT,EXTRA_OUT);
     function st(name,enab,avail,open){return !avail?'Not connected':!enab?'Off':open?'':'Off'}
     inN.forEach(function(name,i){var avail=AVAIL_IN.indexOf(name)>-1,on=avail&&ENAB_IN.indexOf(name)>-1&&DEVS.indexOf(name)>-1;
-      setIo('midi:'+name,true,function(){return {eid:'midi:'+name,t:'MIDI: '+devLabel(name,inN),io:1,x:30,y:260+i*90,power:on,dn:st(name,ENAB_IN.indexOf(name)>-1,avail,on),ins:[],outs:[{id:'m0',label:'MIDI',type:'midi',on:true}]}})});
-    nodes.filter(function(n){return n.id.indexOf('midi:')===0&&inN.indexOf(n.id.slice(5))<0}).forEach(removeNodeUi);
+      setIo('midi:'+name,vis('midi:'+name,ENAB_IN.indexOf(name)>-1),function(){return {eid:'midi:'+name,t:'MIDI: '+devLabel(name,inN),io:1,x:30,y:260+i*90,power:on,dn:st(name,ENAB_IN.indexOf(name)>-1,avail,on),ins:[],outs:[{id:'m0',label:'MIDI',type:'midi',on:true}]}})});
+    nodes.filter(function(n){return n.id.indexOf('midi:')===0&&(inN.indexOf(n.id.slice(5))<0||(!vis(n.id,ENAB_IN.indexOf(n.id.slice(5))>-1)))}).forEach(removeNodeUi);
     outN.forEach(function(name,i){var avail=AVAIL_OUT.indexOf(name)>-1,on=avail&&ENAB_OUT.indexOf(name)>-1&&DEVS_OUT.indexOf(name)>-1;
-      setIo('midiout:'+name,true,function(){return {eid:'midiout:'+name,t:'MIDI out: '+devLabel(name,outN),io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:260+i*90,power:on,dn:st(name,ENAB_OUT.indexOf(name)>-1,avail,on),ins:[{id:'m0',label:'MIDI',type:'midi',on:true}],outs:[]}})});
-    nodes.filter(function(n){return n.id.indexOf('midiout:')===0&&outN.indexOf(n.id.slice(8))<0}).forEach(removeNodeUi);
+      setIo('midiout:'+name,vis('midiout:'+name,ENAB_OUT.indexOf(name)>-1),function(){return {eid:'midiout:'+name,t:'MIDI out: '+devLabel(name,outN),io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:260+i*90,power:on,dn:st(name,ENAB_OUT.indexOf(name)>-1,avail,on),ins:[{id:'m0',label:'MIDI',type:'midi',on:true}],outs:[]}})});
+    nodes.filter(function(n){return n.id.indexOf('midiout:')===0&&(outN.indexOf(n.id.slice(8))<0||(!vis(n.id,ENAB_OUT.indexOf(n.id.slice(8))>-1)))}).forEach(removeNodeUi);
     if(nodes.length!==before){selWire=selWire&&wireById(selWire)?selWire:null}
     drawWires();
   }
@@ -1519,7 +1566,7 @@
     });
   }
   function newProject(){
-    return confirmDiscard().then(function(ok){if(!ok)return;project.loading=true;clearProject();project.path=null;project.dirty=false;updateTitle();project.loading=false;inspect();drawWires();say('New project')});
+    return confirmDiscard().then(function(ok){if(!ok)return;project.loading=true;clearProject();project.path=null;project.dirty=false;updateTitle();project.loading=false;zoom=pref('defaultZoom')/100;if(window.phFit)window.phFit();inspect();drawWires();say('New project')});
   }
   // a translucent spinner in the middle of the visible canvas while a project loads
   // busy(true,'Loading project...') shows the spinner with a line of text under it; busy(false) removes both
@@ -1570,13 +1617,13 @@
       if(obj.view){zoom=obj.view.zoom||1;if(window.phFit)window.phFit();cs.scrollLeft=obj.view.scrollLeft||0;cs.scrollTop=obj.view.scrollTop||0}
       addRecent(path);
       busy(false);project.path=path;project.dirty=false;project.loading=false;updateTitle();setTimeout(function(){project.dirty=false;updateTitle()},300);
-      selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();drawWires();
+      selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();ensureIo();
       var missing=nodes.filter(function(n){return n.missing}).length;
       say('Opened '+baseName(path)+(missing?' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)':''));
     }).catch(function(e){busy(false);project.loading=false;say('Could not open the project: '+e.message)});
   }
   // the last two projects that were loaded, newest first (kept in the app settings)
-  function addRecent(p){if(!p)return;var r=(settings.recent||[]).filter(function(x){return x!==p});r.unshift(p);settings.recent=r.slice(0,2);saveSettings()}
+  function addRecent(p){if(!p)return;var r=(settings.recent||[]).filter(function(x){return x!==p});r.unshift(p);settings.recent=r.slice(0,pref('recentCount'));saveSettings()}
   function openRecent(p){
     return confirmDiscard().then(function(ok){
       if(!ok)return;
@@ -1603,15 +1650,68 @@
   // ---------- menus and toolbar ----------
   var MENUS=[
     {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{t:'Recent files',recent:1},{sep:1},{t:'Exit',k:'exit'}]},
-    {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'},{sep:1},{t:'MIDI triggers...',k:'triggers'},{t:'Performance...',k:'perf'}]},
+    {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'},{sep:1},{t:'MIDI triggers...',k:'triggers'},{t:'Performance...',k:'perf'},{sep:1},{t:'Preferences...',k:'prefs'}]},
     {label:'Engine',items:[{t:'Audio and MIDI settings...',k:'settings'},{t:'Scan for plugins...',k:'scan'},{sep:1},{t:'Close all plugin windows',k:'closeall'},{t:'Panic (all notes off)',k:'panic'}]},
     {label:'Help',items:[{t:'About Rigorous',k:'about'},{t:'Where is the engine log?',k:'log'}]}];
   function runCmd(k){
     if(k==='new')newProject();else if(k==='open')openProject();else if(k==='save')doSave(false);else if(k==='saveas')doSave(true);
     else if(k==='exit')window.close();else if(k==='autolayout')autoLayout();else if(k==='zoomfit'){if(window.phFitAll)window.phFitAll()}
-    else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
+    else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='prefs')openPrefs();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
     else if(k==='panic'){api.call('engine.panic').then(function(){say('All notes off sent to every plugin')}).catch(function(e){say(e.message)})}
     else if(k==='about')aboutDlg();else if(k==='log')host.logPath().then(function(p){dialog('Engine log',560,'<p style="margin-top:0">The engine writes its log here (useful when reporting a problem):</p><p class="mono" style="word-break:break-all">'+escapeHtml(p)+'</p>',[{label:'Close'}])});
+  }
+  // ---------- preferences ----------
+  var PREFS=[
+    {title:'Behaviour',items:[
+      {k:'confirmDelete',label:'Confirm before deleting a plugin'},
+      {k:'confirmExit',label:'Confirm on exit with unsaved changes'},
+      {k:'reopenLast',label:'Reopen the last project on startup'},
+      {k:'autosaveMin',label:'Autosave interval',note:'Saves a project that already has a file. Untitled projects are never autosaved.',opts:[[0,'Off'],[1,'1 minute'],[2,'2 minutes'],[5,'5 minutes'],[10,'10 minutes']]}]},
+    {title:'Canvas',items:[
+      {k:'snapGrid',label:'Snap plugins to a grid when moving them'},
+      {k:'wireStyle',label:'Wire style',opts:[['curved','Curved'],['straight','Straight']]},
+      {k:'chipsHover',label:'Show wire chips only on hover or selection'},
+      {k:'defaultZoom',label:'Default zoom for a new project',opts:[[50,'50%'],[75,'75%'],[100,'100%'],[125,'125%'],[150,'150%']]}]},
+    {title:'Plugins and windows',items:[
+      {k:'centerGuis',label:'Open windows from an Open GUI trigger centred and full screen',note:'Plugin windows opened by a MIDI trigger appear centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized.'},
+      {k:'rememberWinPos',label:'Remember plugin window positions'}]},
+    {title:'MIDI and audio',items:[
+      {k:'autoStartAudio',label:'Start audio when Rigorous starts'},
+      {k:'autoReconnect',label:'Reconnect MIDI devices automatically when they are plugged back in',note:'Checked when the Rigorous window is focused.'}]},
+    {title:'Appearance',items:[
+      {k:'uiScale',label:'UI scale',opts:[[80,'80%'],[90,'90%'],[100,'100%'],[110,'110%'],[125,'125%'],[150,'150%']]},
+      {k:'theme',label:'Theme',opts:[['dark','Dark'],['light','Light'],['system','Follow the system']]},
+      {k:'colourBlind',label:'Colour-blind-friendly wire colours',note:'Orange and blue, with MIDI wires dashed.'},
+      {k:'reduceMotion',label:'Reduce motion',note:'Rigorous also follows the system setting.'}]},
+    {title:'Housekeeping',items:[
+      {k:'rescanOnStart',label:'Rescan for plugins on startup'},
+      {k:'recentCount',label:'Number of recent files kept',opts:[[2,'2'],[5,'5'],[10,'10'],[20,'20']]}]}];
+  var prefTimer=0;
+  function applyVisual(){
+    var r=document.documentElement,t=pref('theme');
+    if(t==='system')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+    r.dataset.theme=t;r.dataset.cb=pref('colourBlind')?'on':'off';r.dataset.motion=pref('reduceMotion')?'reduce':'';
+    if(host.setScale)host.setScale(pref('uiScale')/100);
+    stage.classList.toggle('chipsh',!!pref('chipsHover'));
+    clearInterval(prefTimer);prefTimer=0;
+    if(pref('autosaveMin')>0)prefTimer=setInterval(function(){if(project.dirty&&project.path&&!project.loading)doSave(false).then(function(ok){if(ok)say('Autosaved '+baseName(project.path))}).catch(function(){})},pref('autosaveMin')*60000);
+    updateTitle();
+  }
+  function openPrefs(){
+    var h='<div class="prefs">'+PREFS.map(function(g){return '<h3>'+g.title+'</h3>'+g.items.map(function(p){
+      var note=p.note?'<div class="mute">'+escapeHtml(p.note)+'</div>':'';
+      if(p.opts)return '<div class="pref sel"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><select id="pf_'+p.k+'" data-pk="'+p.k+'">'+p.opts.map(function(o){return '<option value="'+o[0]+'"'+(String(pref(p.k))===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+note+'</div>';
+      return '<div class="pref"><label><input type="checkbox" data-pk="'+p.k+'"'+(pref(p.k)?' checked':'')+'> '+escapeHtml(p.label)+'</label>'+note+'</div>'}).join('')}).join('')+'</div>';
+    var d=dialog('Preferences',620,h,[{label:'Reset all preferences',id:'reset',action:function(dd){
+      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});saveSettings();applyVisual();ensureIo();drawWires();dd.close();openPrefs();say('Preferences reset to their defaults')}},{label:'Close',primary:true}]);
+    d.foot.firstChild.style.marginRight='auto';
+    function changed(i){
+      var k=i.dataset.pk,v=i.type==='checkbox'?i.checked:(typeof PREF_DEF[k]==='number'?+i.value:i.value);
+      settings[k]=v;saveSettings();applyVisual();
+      if(k==='wireStyle')drawWires();
+      else if(k==='recentCount'&&(settings.recent||[]).length>v){settings.recent=settings.recent.slice(0,v);saveSettings()}
+    }
+    d.body.querySelectorAll('[data-pk]').forEach(function(i){i.addEventListener('change',function(){changed(i)})});
   }
   function aboutDlg(){
     host.version().then(function(v){dialog('About Rigorous',520,'<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#181b21" stroke="#2b303a"/><path d="M12 18C34 18 30 46 52 46" fill="none" stroke="#f0a73a" stroke-width="4" stroke-linecap="round"/><path d="M12 46C34 46 30 18 52 18" fill="none" stroke="#43c6ac" stroke-width="4" stroke-linecap="round"/><g fill="#101216" stroke-width="3"><circle cx="12" cy="18" r="4.5" stroke="#f0a73a"/><circle cx="52" cy="46" r="4.5" stroke="#f0a73a"/><circle cx="12" cy="46" r="4.5" stroke="#43c6ac"/><circle cx="52" cy="18" r="4.5" stroke="#43c6ac"/></g></svg><h2 style="margin:0">Rigorous '+escapeHtml(v)+'</h2></div><p>A patch canvas for VST3 and CLAP plugins. Wire audio and MIDI between plugins and your audio interface, and save the whole setup as a file.</p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig.</p>',[{label:'Close',primary:true}])});
@@ -1714,11 +1814,12 @@
   function boot(){
     say('Starting the audio engine...');
     api.ready().then(function(){return host.getSettings()}).then(function(s){
-      settings=s||{};ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
+      settings=s||{};applyVisual();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
       return api.call('engine.info').then(function(i){engineInfo=i}).then(function(){return api.call('scan.list')});
     }).then(function(d){
       scanData=d;list();
       var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
+      if(!pref('autoStartAudio')){updateAudioPill();return}
       return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();settings.audio=cfg}).catch(function(e){say('Audio could not start: '+e.message);openSettings()});
     }).then(function(){
       return api.call('midi.inputs').then(function(avail){
@@ -1733,7 +1834,11 @@
     }).then(function(){return api.call('audio.devices').then(function(d){audioDevs=d})
     }).then(function(){
       ensureIo();project.dirty=false;updateTitle();inspect();drawWires();setTimeout(function(){project.dirty=false;updateTitle()},300);
+      zoom=pref('defaultZoom')/100;if(window.phFit)window.phFit();
+      var last=(settings.recent||[])[0];
+      if(pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not reopen '+baseName(last))});
       if(!scanData.plugins.length&&!settings.scanned){openScan();startScan(false)}
+      else if(pref('rescanOnStart'))startScan(false);
       else say('Ready. '+scanData.plugins.length+' plugins known.'+(engineInfo.pluginWindows?'':' Plugin windows are not available on this system yet: use the parameter list in the side panel.'));
     }).catch(function(e){say('Start-up problem: '+e.message)});
   }

@@ -77,7 +77,7 @@ Next to each of these there is a **cog** button: grey when there are no triggers
 
 - **A plugin:** Power, Bypass and every parameter in the Parameters list (Power and Bypass are the first two entries and always show the plugin's state in Rigorous; the plugin's own Bypass parameter is replaced by them), and Open GUI.
 - **A wire:** Enable/disable.
-- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button, or the Power, Bypass and plugin window buttons, also opens their triggers. The same panel has the checkbox (on by default) that opens windows from an Open GUI trigger centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized.
+- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button, or the Power, Bypass and plugin window buttons, also opens their triggers. The option that opens windows from an Open GUI trigger centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized, is now in **View > Preferences** (on by default).
 
 **View > Performance** opens a small window, updated every second, with the CPU and memory use of Rigorous: the interface (broken down by process), the audio engine, and the total. CPU is a percentage of one core (100% is one core fully busy). Below that is the **audio processing load**, the share of real time the audio callback spends working (near 100% means crackles), and the **processing time of each plugin**. Plugins run inside the audio engine, so per-plugin memory cannot be separated from the engine's and is not shown; time a plugin spends drawing its own window is not counted.
 
@@ -139,3 +139,22 @@ Good to know:
 - **A plugin is missing from the list:** scan again, and add its folder under Scan for plugins > Add folder. Only VST3 and CLAP plugins appear.
 - **A plugin window is the wrong size (Windows):** close it and open it again. Tell us the plugin's name in an issue.
 - **The engine stopped:** the status bar says so. Restart Rigorous and send the engine log (Help > Where is the engine log?).
+
+## Preferences
+
+**View > Preferences** holds the options that apply to the whole app. They are saved with the app settings, not in a project, so every project uses the same ones. **Reset all preferences** puts them all back to their defaults.
+
+- **Behaviour:** confirm before deleting a plugin (on); confirm on exit with unsaved changes (on); reopen the last project on startup (off); autosave interval (off; saves only projects that already have a file).
+- **Canvas:** snap plugins to a grid (off); wire style, curved or straight; show wire chips only on hover or selection (off); default zoom for a new project (100%).
+- **Plugins and windows:** open windows from an Open GUI trigger centred and full screen (on); remember plugin window positions (on).
+- **MIDI and audio:** start audio when Rigorous starts (on); reconnect MIDI devices automatically when plugged back in (on; checked when the window is focused).
+- **Appearance:** UI scale; theme (dark, light or follow the system); colour-blind-friendly wire colours (orange and blue, MIDI wires dashed); reduce motion.
+- **Housekeeping:** rescan for plugins on startup (off); number of recent files kept (10).
+
+## Which device panes are shown
+
+The audio input and output of the selected audio device are always on the canvas. A MIDI input or output has a pane only while it is enabled in **Engine > Audio and MIDI settings**; a disabled device that still has wires keeps its pane so the wires are not lost.
+
+## Changing where a wire goes
+
+Select a wire and a dot appears at each end. Drag the start dot to another output, or the end dot to another input, and release on a valid port. Only the source or target changes: the wire keeps its MIDI filter, enable switch and MIDI triggers. Release anywhere else to leave it as it was.
