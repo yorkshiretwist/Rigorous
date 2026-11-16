@@ -9,7 +9,7 @@ namespace x11gui {
 // Called when the user closes a window (x, y: where it was on screen).
 extern std::function<void(int nodeId, int x, int y)> onClosed;
 
-bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err);
+bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err);
 void close(int nodeId, bool notify);
 void closeAll();
 

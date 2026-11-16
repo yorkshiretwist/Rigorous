@@ -10,6 +10,7 @@ struct ParamInfo {
   std::string text;       // display text for the current value
   bool stepped = false;
   int steps = 0;
+  bool program = false;   // selects a preset or program (a trigger sweeping it would load presets)
 };
 
 struct PluginDesc {
@@ -29,6 +30,7 @@ class Plugin {
   virtual bool prepare(double sampleRate, int maxBlock) = 0;
   virtual std::vector<ParamInfo> params() = 0;
   virtual std::string setParam(const std::string& id, double normalized) = 0;  // returns the display text
+  virtual std::string paramText(const std::string&, double) { return {}; }      // display text for a value
   virtual std::string saveState() = 0;                  // base64 text, empty if unsupported
   virtual bool loadState(const std::string& state) = 0;
   virtual bool hasGui() = 0;
@@ -54,6 +56,8 @@ class Plugin {
   float scaleFor(UINT dpi) const { return dpi / 96.f; }
 #endif
   bool selfScale = false;  // the plugin scales its own window to the screen: do not send it a scale factor
+  // Called when the plugin itself changes a parameter (its window was used): id and normalized value, or "*" when many changed (any thread).
+  std::function<void(const std::string& id, double value)> onEdit;
   std::function<void(int w, int h)> requestResize;  // plugin asks for a different window size (main thread)
 };
 

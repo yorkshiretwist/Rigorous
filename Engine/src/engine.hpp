@@ -35,13 +35,14 @@ struct MidiRing {
 struct Monitor {
   std::atomic<bool> midi{false}, audio{false};
   MidiRing midiRing;
-  struct Col { float mn[2], mx[2]; uint32_t frames; };
+  static constexpr int MAXL = 16;  // a wire has one or two lanes; an audio device node has one per channel (up to 16 are shown)
+  struct Col { float mn[MAXL], mx[MAXL]; uint32_t frames; };
   static constexpr uint32_t N = 4096;
   std::array<Col, N> cols{};
   std::atomic<uint32_t> head{0}, tail{0};
   int lanes = 1;
   uint32_t binFrames = 0;      // main thread: frames accumulated toward the next 10 ms column
-  float bmn[2] = {0, 0}, bmx[2] = {0, 0};
+  float bmn[MAXL] = {}, bmx[MAXL] = {};
 };
 
 struct NodeRT {
@@ -58,6 +59,9 @@ struct NodeRT {
   MidiRing inject;  // MIDI sent straight to this node (tests, panic buttons)
   // Counts of MIDI messages that arrived at / left this node (audio thread adds, main thread compares) for the activity flash.
   std::atomic<uint32_t> actIn{0}, actOut{0};
+  std::atomic<uint64_t> busyNs{0};  // time the audio thread has spent inside this plugin's process() (for the Performance window)
+  // MIDI device nodes: a monitor window watching what the device sends in / what is sent out to it, wired or not.
+  std::atomic<Monitor*> mon{nullptr};
   uint32_t seenIn = 0, seenOut = 0;  // main thread: the counts last reported
   void allocate(int ni, int no, int cap) {
     nIn = ni; nOut = no;
@@ -99,6 +103,7 @@ class Engine {
   json audioStart(const json& cfg, std::string& err);
   void audioStop();
   json audioStatus();
+  json perf();  // this process's CPU and memory, the audio callback's load, and each plugin's share
   json midiInputs();
   void midiSetInputs(const std::vector<std::string>& names);
   json midiOutputs();
@@ -117,11 +122,12 @@ class Engine {
   // MIDI learn and monitors
   void setBindings(const json& b);
   void setLearn(bool on) { learn_ = on; }
-  void monitorStart(int wireId, const std::string& kind, int lanes);
+  void monitorStart(int wireId, const std::string& kind, int lanes, const std::string& deviceRef = "");
   void monitorStop(int wireId, const std::string& kind);
   std::vector<json> drainEvents();  // main thread, called by the timer
 
   json describeNode(int id);
+  void paramEdited(int nodeId, const std::string& id, double v);  // a plugin changed a parameter itself (any thread)
 
  private:
   struct Binding { std::string device; int ch; std::string type; int num; };
@@ -141,6 +147,11 @@ class Engine {
   json nodeJson(NodeRT& n);
   NodeRT* byRef(const json& ref);
 
+  std::mutex parMx_;
+  std::atomic<uint64_t> audioNs_{0};  // time the audio thread has spent in process() in all
+  uint64_t perfWall_ = 0, perfProc_ = 0, perfAudio_ = 0;
+  std::map<int, uint64_t> perfBusy_;
+  std::map<std::pair<int, std::string>, double> parDirty_;
   std::unique_ptr<RtAudio> rt_;
   bool running_ = false;
   unsigned sr_ = 48000, block_ = 512;
@@ -161,6 +172,9 @@ class Engine {
   std::vector<std::shared_ptr<NodeRT>> zombies_;
   void rebuild();
   std::map<int, std::unique_ptr<Monitor>> mons_;
+  // Monitors on the audio device nodes (what comes in from the input device / goes out to the output device), whether or not anything is wired to them.
+  // Monitor ids -1 and -2 are those two nodes (the same as their node ids). Monitors are never freed, so these pointers stay valid.
+  std::atomic<Monitor*> devMonIn_{nullptr}, devMonOut_{nullptr};
   std::map<int, WireState> wireState_;
   std::array<float, 4096> ramp_{};
   std::map<int, int> monLanes_;

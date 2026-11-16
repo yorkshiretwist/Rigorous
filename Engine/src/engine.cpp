@@ -1,8 +1,15 @@
 #include "engine.hpp"
 #include "platform.hpp"
+#include <chrono>
 #include <cstring>
 #include <set>
 #include <thread>
+#ifdef _WIN32
+#include <psapi.h>
+#else
+#include <unistd.h>
+#include <fstream>
+#endif
 
 
 namespace {
@@ -71,6 +78,65 @@ json Engine::audioDevices() {
     out.push_back(a);
   }
   return out;
+}
+
+// ---------- performance ----------
+static uint64_t wallNs() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static uint64_t procCpuNs() {
+#ifdef _WIN32
+  FILETIME c, e, k, u;
+  if (!GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) return 0;
+  auto v = [](FILETIME f) { return ((uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime) * 100ull; };
+  return v(k) + v(u);
+#else
+  std::ifstream f("/proc/self/stat");
+  std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  size_t p = s.rfind(')');
+  if (p == std::string::npos) return 0;
+  unsigned long long ut = 0, st = 0;
+  // fields after the command name: state ppid pgrp session tty tpgid flags minflt cminflt majflt cmajflt utime stime
+  if (sscanf(s.c_str() + p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &ut, &st) != 2) return 0;
+  return (uint64_t)((ut + st) * (1000000000.0 / (double)sysconf(_SC_CLK_TCK)));
+#endif
+}
+static uint64_t procRamBytes() {
+#ifdef _WIN32
+  PROCESS_MEMORY_COUNTERS pmc{};
+  if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return (uint64_t)pmc.WorkingSetSize;
+  return 0;
+#else
+  std::ifstream f("/proc/self/statm");
+  unsigned long long total = 0, rss = 0;
+  f >> total >> rss;
+  return (uint64_t)rss * (uint64_t)sysconf(_SC_PAGESIZE);
+#endif
+}
+struct BusyTimer {
+  std::atomic<uint64_t>& a; uint64_t t0 = wallNs();
+  explicit BusyTimer(std::atomic<uint64_t>& x) : a(x) {}
+  ~BusyTimer() { a.fetch_add(wallNs() - t0, std::memory_order_relaxed); }
+};
+
+// CPU is a percentage of one core (as the Task Manager's "per core" view); the audio load is a percentage of real time (100 means the callback takes as long as the audio it makes).
+json Engine::perf() {
+  uint64_t now = wallNs(), proc = procCpuNs(), audio = audioNs_.load(std::memory_order_relaxed);
+  double dw = perfWall_ ? (double)(now - perfWall_) : 0;
+  json r;
+  r["cpu"] = dw > 0 ? (double)(proc - perfProc_) / dw * 100.0 : 0.0;
+  r["ram"] = procRamBytes();
+  r["audio"] = dw > 0 ? (double)(audio - perfAudio_) / dw * 100.0 : 0.0;
+  r["cores"] = (int)std::thread::hardware_concurrency();
+  json nodes = json::array();
+  for (auto& kv : nodes_) {
+    NodeRT& n = *kv.second;
+    if (n.kind != NodeRT::Plug) continue;
+    uint64_t b = n.busyNs.load(std::memory_order_relaxed), pb = perfBusy_.count(kv.first) ? perfBusy_[kv.first] : b;
+    perfBusy_[kv.first] = b;
+    nodes.push_back({{"nodeId", kv.first}, {"cpu", dw > 0 ? (double)(b - pb) / dw * 100.0 : 0.0}});
+  }
+  r["nodes"] = nodes;
+  perfWall_ = now; perfProc_ = proc; perfAudio_ = audio;
+  return r;
 }
 
 json Engine::audioStatus() {
@@ -221,18 +287,19 @@ void Engine::onMidi(const std::string& device, MidiRing* ring, const std::vector
   else if (type == 0xB0) t = "cc";
   else if (type == 0xC0) { t = "pc"; val = d1; }
   else if (type == 0xE0) { t = "pb"; num = -1; val = ((d2 << 7) | d1) - 8192; }
-  bool swallow = false;
+  // A message that matches a trigger is reported to the app, but it still flows on to the graph: monitors, port dots and wires see every message.
   if (!t.empty()) {
+    bool matched = false;
     std::shared_ptr<std::vector<Binding>> b;
     { std::lock_guard<std::mutex> l(bindMx_); b = bindings_; }
     for (auto& x : *b)
-      if ((x.device == "any" || x.device == device) && (x.ch == 0 || x.ch == ch) && x.type == t && (x.num < 0 || x.num == num)) swallow = true;
-    if (swallow || learn_) {
+      if ((x.device == "any" || x.device == device) && (x.ch == 0 || x.ch == ch) && x.type == t && (x.num < 0 || x.num == num)) matched = true;
+    if (matched || learn_) {
       std::lock_guard<std::mutex> l(evMx_);
       if (midiOut_.size() < 2000) midiOut_.push_back({{"device", device}, {"ch", ch}, {"type", t}, {"num", num}, {"val", val}});
     }
   }
-  if (!swallow) ring->push((uint32_t)st << 16 | (uint32_t)d1 << 8 | d2);
+  ring->push((uint32_t)st << 16 | (uint32_t)d1 << 8 | d2);
 }
 
 json Engine::midiOutputs() {
@@ -322,6 +389,7 @@ int Engine::addPlugin(const std::string& format, const std::string& path, const 
   n->allocate(p->numIn, p->numOut, CAP);
   n->plugin = std::move(p);
   nodes_[n->id] = n;
+  { int nid = n->id; n->plugin->onEdit = [this, nid](const std::string& pid, double v) { paramEdited(nid, pid, v); }; }
   info = nodeJson(*n);
   info["format"] = format;
   return n->id;
@@ -334,6 +402,11 @@ void Engine::removeNode(int id) {
   nodes_.erase(it);
   rebuild();
   zombies_.clear();
+}
+
+void Engine::paramEdited(int nodeId, const std::string& id, double v) {
+  std::lock_guard<std::mutex> l(parMx_);
+  if (parDirty_.size() < 5000) parDirty_[{nodeId, id}] = v;
 }
 
 Plugin* Engine::plugin(int id) { auto it = nodes_.find(id); return it == nodes_.end() ? nullptr : it->second->plugin.get(); }
@@ -428,7 +501,24 @@ void Engine::publish(Graph* g) {
 }
 
 // ---------- audio thread ----------
+// Records the signal on an audio device node into its monitor (peak per channel, one column per block).
+static void tapDevice(Monitor* mon, std::vector<std::vector<float>>& ch, int nch, unsigned frames) {
+  if (!mon || !mon->audio.load(std::memory_order_relaxed)) return;
+  Monitor::Col col{};
+  int lanes = std::min(mon->lanes, std::min(nch, (int)Monitor::MAXL));
+  for (int l = 0; l < lanes; l++) {
+    const float* sp = ch[l].data();
+    float mn = 0, mx = 0;
+    for (unsigned i = 0; i < frames; i++) { mn = std::min(mn, sp[i]); mx = std::max(mx, sp[i]); }
+    col.mn[l] = mn; col.mx[l] = mx;
+  }
+  col.frames = frames;
+  uint32_t h = mon->head.load(std::memory_order_relaxed);
+  if (h - mon->tail.load(std::memory_order_acquire) < Monitor::N) { mon->cols[h % Monitor::N] = col; mon->head.store(h + 1, std::memory_order_release); }
+}
+
 void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
+  BusyTimer callbackTimer(audioNs_);
   uint64_t tid = currentThreadId();
   if (g_audioThreadId.load(std::memory_order_relaxed) != tid) g_audioThreadId = tid;
   blocks_.fetch_add(1, std::memory_order_release);
@@ -510,8 +600,10 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
     switch (n->kind) {
       case NodeRT::AudioIn:
         for (int c = 0; c < n->nOut; c++) if (inBuf) std::memcpy(n->out[c].data(), inBuf + (size_t)c * frames, sizeof(float) * frames);
+        tapDevice(devMonIn_.load(std::memory_order_acquire), n->out, n->nOut, frames);
         break;
       case NodeRT::AudioOut:
+        tapDevice(devMonOut_.load(std::memory_order_acquire), n->in, n->nIn, frames);
         for (int c = 0; c < n->nIn && c < outCh_; c++) std::memcpy(outBuf + (size_t)c * frames, n->in[c].data(), sizeof(float) * frames);
         break;
       case NodeRT::MidiIn: {
@@ -532,8 +624,15 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
           n->midiOut = n->midiIn;
           break;
         }
-        n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, n->midiOut, t);
+        { BusyTimer pt(n->busyNs); n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, n->midiOut, t); }
         break;
+      }
+    }
+    if ((n->kind == NodeRT::MidiIn || n->kind == NodeRT::MidiOut)) {
+      Monitor* mm = n->mon.load(std::memory_order_acquire);
+      if (mm && mm->midi.load(std::memory_order_relaxed)) {
+        const MidiBuf& b = n->kind == NodeRT::MidiIn ? n->midiOut : n->midiIn;
+        for (int i = 0; i < b.n; i++) mm->midiRing.push((uint32_t)b.ev[i].st << 16 | (uint32_t)b.ev[i].d1 << 8 | b.ev[i].d2);
       }
     }
     if (n->midiOut.n) n->actOut.store(n->actOut.load(std::memory_order_relaxed) + (uint32_t)n->midiOut.n, std::memory_order_relaxed);
@@ -542,11 +641,19 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
 }
 
 // ---------- monitors ----------
-void Engine::monitorStart(int wireId, const std::string& kind, int lanes) {
+void Engine::monitorStart(int wireId, const std::string& kind, int lanes, const std::string& deviceRef) {
   auto& m = mons_[wireId];
   if (!m) m = std::make_unique<Monitor>();
-  m->lanes = lanes;
+  m->lanes = std::max(1, std::min(lanes, (int)Monitor::MAXL));
   if (kind == "midi") m->midi = true; else m->audio = true;
+  m->binFrames = 0; std::fill(std::begin(m->bmn), std::end(m->bmn), 0.f); std::fill(std::begin(m->bmx), std::end(m->bmx), 0.f);
+  if (!deviceRef.empty()) {
+    NodeRT* n = byRef(deviceRef);
+    if (n && (n->kind == NodeRT::MidiIn || n->kind == NodeRT::MidiOut)) n->mon.store(m.get(), std::memory_order_release);
+    return;
+  }
+  if (wireId == -1) { devMonIn_.store(m.get(), std::memory_order_release); return; }
+  if (wireId == -2) { devMonOut_.store(m.get(), std::memory_order_release); return; }
   rebuild();
 }
 void Engine::monitorStop(int wireId, const std::string& kind) {
@@ -579,6 +686,20 @@ std::vector<json> Engine::drainEvents() {
     }
     if (!act.empty()) out.push_back({{"event", "midi.activity"}, {"params", {{"nodes", act}}}});
   }
+  {
+    // parameters the user changed in a plugin window (one event per plugin per tick)
+    std::map<std::pair<int, std::string>, double> dirty;
+    { std::lock_guard<std::mutex> l(parMx_); dirty.swap(parDirty_); }
+    std::map<int, json> byNode;
+    for (auto& kv : dirty) {
+      int nid = kv.first.first;
+      if (!byNode.count(nid)) byNode[nid] = {{"nodeId", nid}, {"all", false}, {"params", json::array()}};
+      if (kv.first.second == "*") { byNode[nid]["all"] = true; continue; }
+      Plugin* pl = plugin(nid);
+      byNode[nid]["params"].push_back({{"id", kv.first.second}, {"value", kv.second}, {"text", pl ? pl->paramText(kv.first.second, kv.second) : std::string()}});
+    }
+    for (auto& kv : byNode) out.push_back({{"event", "param.changed"}, {"params", kv.second}});
+  }
   for (auto& kv : mons_) {
     Monitor& m = *kv.second;
     if (m.midi) {
@@ -592,13 +713,13 @@ std::vector<json> Engine::drainEvents() {
       uint32_t bin = std::max<uint32_t>(1, sr_ / 100), h = m.head.load(std::memory_order_acquire), t = m.tail.load(std::memory_order_relaxed);
       for (; t != h; t++) {
         const auto& c = m.cols[t % Monitor::N];
-        for (int l = 0; l < 2; l++) { m.bmn[l] = std::min(m.bmn[l], c.mn[l]); m.bmx[l] = std::max(m.bmx[l], c.mx[l]); }
+        for (int l = 0; l < m.lanes; l++) { m.bmn[l] = std::min(m.bmn[l], c.mn[l]); m.bmx[l] = std::max(m.bmx[l], c.mx[l]); }
         m.binFrames += c.frames;
         if (m.binFrames >= bin) {
           json col = json::array();
           for (int l = 0; l < m.lanes; l++) col.push_back({m.bmn[l], m.bmx[l]});
           cols.push_back(col);
-          m.binFrames = 0; m.bmn[0] = m.bmn[1] = m.bmx[0] = m.bmx[1] = 0;
+          m.binFrames = 0; std::fill(std::begin(m.bmn), std::end(m.bmn), 0.f); std::fill(std::begin(m.bmx), std::end(m.bmx), 0.f);
         }
       }
       m.tail.store(t, std::memory_order_release);

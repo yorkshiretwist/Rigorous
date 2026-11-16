@@ -3,6 +3,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/keysym.h>
 #include <algorithm>
 #include <climits>
 #include <dlfcn.h>
@@ -134,7 +135,7 @@ Win* byWindow(Window w) {
 
 }  // namespace
 
-bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err) {
+bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err) {
   auto it = g_wins.find(nodeId);
   if (it != g_wins.end()) { bringToFront(it->second.win); return true; }
   if (!ensureDisplay(err)) return false;
@@ -144,7 +145,9 @@ bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, bool ce
   XStoreName(g_dpy, win, title.c_str());
   XChangeProperty(g_dpy, win, g_netWmName, g_utf8, 8, PropModeReplace, reinterpret_cast<const unsigned char*>(title.data()), (int)title.size());
   XSetWMProtocols(g_dpy, win, &g_wmDelete, 1);
-  XSelectInput(g_dpy, win, StructureNotifyMask);
+  XSelectInput(g_dpy, win, StructureNotifyMask | KeyPressMask);
+  // Escape closes the window: the key goes to the plugin's own window inside it, so grab it on ours (a grab covers the whole window tree)
+  XGrabKey(g_dpy, XKeysymToKeycode(g_dpy, XK_Escape), AnyModifier, win, False, GrabModeAsync, GrabModeAsync);
   XSync(g_dpy, False);  // the plugin has its own connection: the window has to exist on the server before it is handed over
   int w = 400, h = 300;
   bool resizable = false;
@@ -177,6 +180,11 @@ bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, bool ce
     XResizeWindow(g_dpy, f->second.win, (unsigned)cw, (unsigned)ch);
     XFlush(g_dpy);
   };
+  if (center == 2 && resizable) {  // fill the monitor where the plugin allows its window to be resized: ask the window manager to maximise it
+    Atom st = XInternAtom(g_dpy, "_NET_WM_STATE", False);
+    Atom both[2] = {XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False), XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False)};
+    XChangeProperty(g_dpy, win, st, XA_ATOM, 32, PropModeReplace, reinterpret_cast<const unsigned char*>(both), 2);  // before it is mapped
+  }
   bringToFront(win);
   return true;
 }
@@ -213,6 +221,10 @@ void processEvents() {
         // the close button of the window manager's frame
         if (e.xclient.message_type == g_wmProtocols && (Atom)e.xclient.data.l[0] == g_wmDelete)
           if (Win* w = byWindow(e.xclient.window)) close(w->nodeId, true);
+        break;
+      case KeyPress:
+        if (XLookupKeysym(&e.xkey, 0) == XK_Escape)
+          if (Win* w = byWindow(e.xkey.window)) close(w->nodeId, true);
         break;
       case DestroyNotify:
         // the window was destroyed from outside: forget it (the plugin is told so it lets go of it)

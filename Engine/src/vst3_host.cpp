@@ -55,7 +55,7 @@ class Handler : public IComponentHandler {
   tresult PLUGIN_API beginEdit(ParamID) override { return kResultOk; }
   tresult PLUGIN_API performEdit(ParamID id, ParamValue value) override;
   tresult PLUGIN_API endEdit(ParamID) override { return kResultOk; }
-  tresult PLUGIN_API restartComponent(int32) override { return kResultOk; }
+  tresult PLUGIN_API restartComponent(int32 flags) override;
   tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
     if (FUnknownPrivate::iidEqual(iid, IComponentHandler::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) { *obj = this; return kResultOk; }
     *obj = nullptr;
@@ -232,6 +232,7 @@ class Vst3Plugin : public Plugin {
       if (ctrl->getParamStringByValue(pi.id, r.normalized, s) == kResultOk) r.text = toUtf8(s);
       r.stepped = pi.stepCount > 0;
       r.steps = pi.stepCount;
+      r.program = (pi.flags & Vst::ParameterInfo::kIsProgramChange) != 0;
       out.push_back(r);
     }
     return out;
@@ -245,6 +246,13 @@ class Vst3Plugin : public Plugin {
     queueParam(pid, norm);
     String128 s{};
     if (ctrl->getParamStringByValue(pid, norm, s) == kResultOk) return toUtf8(s);
+    return {};
+  }
+
+  std::string paramText(const std::string& id, double norm) override {
+    if (!ctrl) return {};
+    String128 s{};
+    if (ctrl->getParamStringByValue((ParamID)std::stoul(id), norm, s) == kResultOk) return toUtf8(s);
     return {};
   }
 
@@ -463,7 +471,11 @@ class Vst3Plugin : public Plugin {
 };
 
 tresult PLUGIN_API Handler::performEdit(ParamID id, ParamValue value) {
-  if (owner) owner->queueParam(id, value);
+  if (owner) { owner->queueParam(id, value); if (owner->onEdit) owner->onEdit(std::to_string(id), value); }
+  return kResultOk;
+}
+tresult PLUGIN_API Handler::restartComponent(int32 flags) {
+  if (owner && (flags & Vst::kParamValuesChanged) && owner->onEdit) owner->onEdit("*", 0);
   return kResultOk;
 }
 tresult PLUGIN_API Frame::resizeView(IPlugView* view, ViewRect* r) {

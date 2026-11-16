@@ -44,7 +44,7 @@ static void sendEvent(const std::string& name, const json& params) { sendLine({{
 
 #ifdef _WIN32
 // ---------------------------------------------------------------- plugin windows
-struct GuiWin { int nodeId = 0; HWND hwnd = nullptr; Plugin* p = nullptr; bool resizable = false; bool sizeGiven = false; };
+struct GuiWin { int nodeId = 0; HWND hwnd = nullptr; Plugin* p = nullptr; bool resizable = false; bool sizeGiven = false; int center = 0; ULONGLONG openedAt = 0; };
 static std::map<int, GuiWin> g_gui;
 static const wchar_t* GUI_CLASS = L"RigorousPluginWindow";
 
@@ -107,6 +107,20 @@ static LRESULT CALLBACK guiProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
   return DefWindowProcW(h, m, wp, lp);
 }
 
+// Escape closes the plugin window that has the keyboard focus. The key goes to the plugin's own child window, which this process cannot
+// listen to directly, so a hook on this thread's message queue (where all plugin windows live) sees it first. A plugin's pop-up menu is a
+// window of its own, so Escape in a pop-up still only closes the pop-up.
+static HHOOK g_escHook = nullptr;
+static LRESULT CALLBACK escHook(int code, WPARAM wp, LPARAM lp) {
+  MSG* m = reinterpret_cast<MSG*>(lp);
+  if (code >= 0 && wp == PM_REMOVE && m && m->message == WM_KEYDOWN && m->wParam == VK_ESCAPE) {
+    HWND root = GetAncestor(m->hwnd, GA_ROOT);
+    for (auto& g : g_gui)
+      if (g.second.hwnd == root) { m->message = WM_NULL; PostMessageW(root, WM_CLOSE, 0, 0); break; }
+  }
+  return CallNextHookEx(g_escHook, code, wp, lp);
+}
+
 static void sizeClient(HWND h, int cw, int ch) {
   DWORD style = (DWORD)GetWindowLongPtrW(h, GWL_STYLE);
   RECT r{0, 0, cw, ch};
@@ -156,7 +170,7 @@ static HWND findAppWindow() {
 }
 
 // Centres the window on the work area of the monitor Rigorous is on (the main monitor if that cannot be told), or puts it where it was last (kept on a screen that still exists).
-static void placeWindow(HWND h, bool center, bool havePos, int x, int y) {
+static void placeWindow(HWND h, int center, bool havePos, int x, int y) {
   RECT r{};
   GetWindowRect(h, &r);
   int w = r.right - r.left, ht = r.bottom - r.top;
@@ -178,9 +192,10 @@ static void placeWindow(HWND h, bool center, bool havePos, int x, int y) {
   SetWindowPos(h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err) {
+static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err) {
   auto it = g_gui.find(nodeId);
   if (it != g_gui.end()) { bringToFront(it->second.hwnd); return true; }
+  if (!g_escHook) g_escHook = SetWindowsHookExW(WH_GETMESSAGE, escHook, nullptr, GetCurrentThreadId());
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
   HWND h = CreateWindowExW(0, GUI_CLASS, widen(title).c_str(), style, x == INT_MIN ? CW_USEDEFAULT : x, y == INT_MIN ? CW_USEDEFAULT : y, 400, 300, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (!h) { err = "cannot create a window"; return false; }
@@ -192,10 +207,19 @@ static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, 
   g_gui[nodeId] = {nodeId, h, p, false, false};  // `resizable` is switched on after the first size so the initial fit does not echo
   sizeClient(h, w, ht);
   g_gui[nodeId].resizable = resizable;
-  p->requestResize = [h](int cw, int ch) { sizeClient(h, cw, ch); };
+  g_gui[nodeId].center = center;
+  g_gui[nodeId].openedAt = GetTickCount64();
+  // Many plugins change their size just after opening. A window that was asked to be centred is kept centred through that
+  // (for the first couple of seconds only, so a window the user has moved stays where it was put).
+  p->requestResize = [h, nodeId](int cw, int ch) {
+    sizeClient(h, cw, ch);
+    auto g = g_gui.find(nodeId);
+    if (g != g_gui.end() && g->second.center && !IsZoomed(h) && GetTickCount64() - g->second.openedAt < 2500) placeWindow(h, g->second.center, false, 0, 0);
+  };
   placeWindow(h, center, x != INT_MIN && y != INT_MIN, x, y);
   // The engine is started hidden, and the first ShowWindow call in a process obeys that start-up flag, so show it explicitly too.
-  ShowWindow(h, SW_SHOWNORMAL);
+  // center == 2: fill the monitor (maximised) when the plugin lets its window be resized; otherwise it stays centred at its own size.
+  ShowWindow(h, (center == 2 && resizable) ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
   bringToFront(h);
   return true;
 }
@@ -204,12 +228,13 @@ static bool guiOpenOnce(int nodeId, Plugin* p, const std::string& title, int x, 
 // Some plugins scale their window to the screen themselves and then scale again when told the display scale, which
 // makes the window far bigger than intended. If a window does not fit on its monitor, try again without the scale request.
 // `scaledSelf` reports that the plugin turned out to scale itself, so the app can remember it.
-static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err, bool& scaledSelf) {
+static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err, bool& scaledSelf) {
   scaledSelf = false;
   if (!guiOpenOnce(nodeId, p, title, x, y, center, err)) return false;
   auto it = g_gui.find(nodeId);
   if (it == g_gui.end() || p->selfScale) return true;
   auto tooBig = [&](HWND h) {
+    if (IsZoomed(h)) return false;
     MONITORINFO mi{sizeof mi};
     GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi);
     RECT r{};
@@ -239,7 +264,7 @@ static void guiCloseAll() {
 #elif defined(__linux__)
 // ---------------------------------------------------------------- plugin windows (X11, see gui_x11.cpp)
 static void guiClosed(int nodeId, bool notify) { x11gui::close(nodeId, notify); }
-static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, bool center, std::string& err, bool& scaledSelf) {
+static bool guiOpen(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err, bool& scaledSelf) {
   scaledSelf = false;
   return x11gui::open(nodeId, p, title, x, y, center, err);
 }
@@ -376,7 +401,7 @@ static json cachedList() {
 // ---------------------------------------------------------------- request handling
 static json paramsJson(Plugin* p) {
   json a = json::array();
-  for (auto& x : p->params()) a.push_back({{"id", x.id}, {"name", x.name}, {"units", x.units}, {"value", x.normalized}, {"text", x.text}, {"stepped", x.stepped}, {"steps", x.steps}});
+  for (auto& x : p->params()) a.push_back({{"id", x.id}, {"name", x.name}, {"units", x.units}, {"value", x.normalized}, {"text", x.text}, {"stepped", x.stepped}, {"steps", x.steps}, {"program", x.program}});
   return a;
 }
 
@@ -398,6 +423,7 @@ static json handle(const std::string& m, const json& p) {
   if (m == "audio.start") { std::string err; json r = g_engine->audioStart(p, err); if (!err.empty()) throw std::runtime_error(err); return r; }
   if (m == "audio.stop") { g_engine->audioStop(); return g_engine->audioStatus(); }
   if (m == "audio.status") return g_engine->audioStatus();
+  if (m == "perf.get") return g_engine->perf();
   if (m == "midi.inputs") return g_engine->midiInputs();
   if (m == "midi.setInputs") { std::vector<std::string> n; for (auto& x : p["names"]) n.push_back(x.get<std::string>()); g_engine->midiSetInputs(n); return true; }
   if (m == "midi.outputs") return g_engine->midiOutputs();
@@ -408,7 +434,7 @@ static json handle(const std::string& m, const json& p) {
   if (m == "engine.panic") { g_engine->panic(); return true; }
   if (m == "transport.tempo") { g_engine->setTempo(p.value("bpm", 120.0)); return true; }
   if (m == "graph.set") { g_engine->setGraph(p); return true; }
-  if (m == "monitor.start") { g_engine->monitorStart(p["wire"], p["kind"], p.value("lanes", 1)); return true; }
+  if (m == "monitor.start") { g_engine->monitorStart(p["wire"], p["kind"], p.value("lanes", 1), p.value("ref", std::string())); return true; }
   if (m == "monitor.stop") { g_engine->monitorStop(p["wire"], p["kind"]); return true; }
   if (m == "plugin.add") {
     json info; std::string err;
@@ -426,7 +452,7 @@ static json handle(const std::string& m, const json& p) {
     std::string err;
     needPlugin(p)->selfScale = p.value("selfScale", false);
     bool scaledSelf = false;
-    if (!guiOpen(p["nodeId"], needPlugin(p), p.value("title", "Plugin"), p.value("x", INT_MIN), p.value("y", INT_MIN), p.value("center", false), err, scaledSelf)) throw std::runtime_error(err);
+    if (!guiOpen(p["nodeId"], needPlugin(p), p.value("title", "Plugin"), p.value("x", INT_MIN), p.value("y", INT_MIN), p.value("center", 0), err, scaledSelf)) throw std::runtime_error(err);
     return {{"ok", true}, {"selfScale", scaledSelf}};
   }
   if (m == "plugin.guiClose") { guiClosed(p["nodeId"], false); return true; }

@@ -10,7 +10,10 @@
   var T={bpm:120,taps:[]},G={learn:{}};
   var nodes=[],conns=[],cid=1,nid=1;
   var DEVS=[];                       // names of the enabled MIDI input devices
-  var DEVS_OUT=[];                   // names of the enabled MIDI output devices
+  var DEVS_OUT=[];                   // names of the MIDI output devices that are open
+  // Every MIDI device has a node. ENAB_* is what the user switched on (kept even while a device is unplugged), AVAIL_* what is plugged in now,
+  // EXTRA_* devices a loaded project mentions. DEVS / DEVS_OUT are the ones actually open.
+  var ENAB_IN=[],ENAB_OUT=[],AVAIL_IN=[],AVAIL_OUT=[],EXTRA_IN=[],EXTRA_OUT=[],audioDevs=[];
   var project={path:null,dirty:false,loading:false};
   var scanData={plugins:[],failed:[]};
   var settings={};
@@ -34,7 +37,7 @@
   function markDirty(){if(project.loading)return;if(!project.dirty){project.dirty=true;updateTitle()}}
 
   // ---------- tempo ----------
-  $('tempo').innerHTML='<span class="mute">Tempo</span><input class="bpm" type="number" min="20" max="300" step="0.1" data-bpm aria-label="Tempo in BPM"><span class="mute">BPM</span><button class="btn" data-t="tap" title="Tap to set the tempo. Right-click to MIDI learn.">Tap</button>';
+  $('tempo').innerHTML='<span class="mute">Tempo</span><input class="bpm" type="number" min="20" max="300" step="0.1" data-bpm aria-label="Tempo in BPM"><span class="mute">BPM</span><button class="btn" data-t="tap" title="Tap to set the tempo. Right-click to set MIDI triggers.">Tap</button>';
   function syncT(){document.querySelectorAll('[data-bpm]').forEach(function(e){if(document.activeElement!==e)e.value=T.bpm.toFixed(1)})}
   function setBpm(v){v=parseFloat(v);if(isNaN(v))return;T.bpm=Math.max(20,Math.min(300,v));api.call('transport.tempo',{bpm:T.bpm}).catch(function(){});markDirty()}
   function tapTempo(){
@@ -43,7 +46,7 @@
     syncT();
   }
   document.addEventListener('click',function(e){if(e.target.closest('[data-t="tap"]'))tapTempo()});
-  document.addEventListener('contextmenu',function(e){if(e.target.closest('[data-t="tap"]')){e.preventDefault();learn(G,'tap')}});
+  document.addEventListener('contextmenu',function(e){if(e.target.closest('[data-t="tap"]')){e.preventDefault();openTrig(G,'tap')}});
   document.addEventListener('input',function(e){if(e.target.matches('[data-bpm]')){setBpm(e.target.value);syncT()}});
   syncT();
 
@@ -71,19 +74,19 @@
   }
   var P_PWR='<path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/>',P_BYP='<path d="M3 12h5M16 12h5M8 12l3-4M13 8l3 4"/>',P_GUI='<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',P_DEL='<path d="M5 5l14 14M19 5L5 19"/>';
   function wbtn(n,k,label,svgp,cls){
-    var on=(k==='power'&&n.power)||(k==='bypass'&&n.bypass),m=n.learn[k];
-    var title=k==='delete'?'Delete plugin...':(k==='power'?'Power: turn the plugin off completely':'Bypass: pass audio and MIDI straight through')+'. Right-click to MIDI learn.';
-    return '<button class="wb '+cls+(on?' on':'')+'" data-k="'+k+'" data-n="'+n.id+'" title="'+title+'" aria-label="'+label+'"'+(k!=='delete'?' aria-pressed="'+on+'"':'')+'><svg viewBox="0 0 24 24">'+svgp+'</svg>'+(m?'<span class="map'+(m.w?' wait':'')+'"></span>':'')+'</button>';
+    var on=(k==='power'&&n.power)||(k==='bypass'&&n.bypass),m=trigs(n,k).length;
+    var title=k==='delete'?'Delete plugin...':(k==='power'?'Power: turn the plugin off completely':'Bypass: pass audio and MIDI straight through')+'. Right-click to set MIDI triggers.';
+    return '<button class="wb '+cls+(on?' on':'')+'" data-k="'+k+'" data-n="'+n.id+'" title="'+title+'" aria-label="'+label+'"'+(k!=='delete'?' aria-pressed="'+on+'"':'')+'><svg viewBox="0 0 24 24">'+svgp+'</svg>'+(m?'<span class="map"></span>':'')+'</button>';
   }
   function guiBtn(n){return '<button class="gear'+(n.guiOpen?' on':'')+'" data-k="gui" data-n="'+n.id+'" title="'+(n.guiOpen?'Close':'Open')+' plugin window" aria-label="Plugin window" aria-pressed="'+n.guiOpen+'"><svg viewBox="0 0 24 24">'+P_GUI+'</svg></button>'}
   function renderNode(n){
     var d=els[n.id];
-    if(!d){d=document.createElement('div');d.dataset.id=n.id;d.style.left=n.x+'px';d.style.top=n.y+'px';stage.appendChild(d);els[n.id]=d}
-    d.className='node'+(n.io?' io':'')+(n.missing?' missing':'')+(!n.power?' off':'')+(n.bypass&&n.power?' byp':'')+(selNode===n.id||multi.indexOf(n.id)>-1?' sel':'');
-    var btns=n.io?'':'<div class="winbtns">'+(n.missing?'':wbtn(n,'power','Power',P_PWR,'pw')+wbtn(n,'bypass','Bypass',P_BYP,'by'))+wbtn(n,'delete','Delete',P_DEL,'x')+'</div>';
+    if(!d){d=document.createElement('div');d.dataset.id=n.id;d.style.left=n.x+'px';d.style.top=n.y+'px';stage.appendChild(d);els[n.id]=d;front(d)}
+    d.className='node'+(n.io?' io':'')+(n.missing?' missing':'')+(!n.power?(n.io?' devoff':' off'):'')+(n.bypass&&n.power?' byp':'')+(selNode===n.id||multi.indexOf(n.id)>-1?' sel':'');
+    var btns=n.io?((n.id==='ain'||n.id==='aout'||n.id.indexOf('midi')===0)?'<div class="winbtns"><button class="wb pw'+(n.power?' on':'')+'" data-k="devpower" data-n="'+n.id+'" title="'+(n.power?'Turn this device off':'Turn this device on')+'" aria-label="Power" aria-pressed="'+!!n.power+'"><svg viewBox="0 0 24 24">'+P_PWR+'</svg></button><button class="wb" data-k="monitor" data-n="'+n.id+'" title="'+(n.id.indexOf('midi')===0?'MIDI':'Audio')+' monitor: watch this signal in its own window, even if nothing is wired to it" aria-label="'+(n.id.indexOf('midi')===0?'MIDI':'Audio')+' monitor"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></button></div>':''):'<div class="winbtns">'+(n.missing?'':wbtn(n,'power','Power',P_PWR,'pw')+wbtn(n,'bypass','Bypass',P_BYP,'by'))+wbtn(n,'delete','Delete',P_DEL,'x')+'</div>';
     var ctl='';
-    var ft='';
-    if(n.f){ft='<div class="ft">'+(n.gui&&!n.missing?'<span class="ftl">':'<span>')+(n.missing?'<span class="status-warn">Missing: not installed</span>':n.rescan?'<span class="status-warn">Rescanning channels...</span>':!n.power?'<span>Powered off</span>':n.bypass?'<span class="status-warn">Bypassed: passing through</span>':'<span class="dot"></span>Running')+'</span>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>'}
+    var ft=n.io&&n.dn?'<div class="ft"><span class="status-warn">'+escapeHtml(n.dn)+'</span></div>':'';
+    if(n.f){ft='<div class="ft">'+(n.gui&&!n.missing?'<span class="ftl">':'<span>')+(n.missing?'<span class="status-warn">Missing: not installed</span>':n.rescan?'<span class="status-warn">Rescanning channels...</span>':!n.power?'<span>Powered off</span>':n.bypass?'<span class="status-warn">Bypassed</span>':'<span class="dot"></span>Running')+'</span>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>'}
     d.innerHTML='<div class="hd"><span class="n"></span>'+(n.f?'<span class="tag f-'+n.f+'">'+n.f+'</span>':'')+btns+'</div>'+ctl+'<div class="bd"><div class="col l">'+chList(n.ins,'in')+'</div><div class="col r">'+chList(n.outs,'out')+'</div></div>'+ft;
     d.querySelector('.n').textContent=dispName(n);d.querySelector('.n').title=n.name?'Plugin: '+n.t:'';
     d.style.setProperty('--sh',(n.sh||92)+'px');
@@ -130,31 +133,65 @@
       chip.setAttribute('aria-label','Wire properties');chip.title='Wire properties'+(c.type==='midi'&&fsum(c.filter)?': '+fsum(c.filter):'');stage.appendChild(chip);
     });
     if(tmp){var ta=tmp.rev?tmp.b:tmp.a,tb=tmp.rev?tmp.a:tmp.b,td=cubic(ta,tb,ta[1],tb[1]);mk('path','tmp '+tmp.t+(tmp.ps.length===2?' pair':''),td);if(tmp.ps.length===2)mk('path','div',td)}
-    var wc=document.getElementById('wc');if(wc)wc.textContent=nodes.filter(function(n){return !n.io}).length+' plugins · '+conns.length+' wires';
   }
   function selectWire(id){selWire=id;selNode='';multi=[];Object.keys(els).forEach(function(k){els[k].classList.remove('sel')});inspect();drawWires()}
-  function flashDot(el,pid){var i=el.querySelector('.port[data-p="'+pid+'"] i');if(!i)return;i.classList.add('fl');clearTimeout(i._fl);i._fl=setTimeout(function(){i.classList.remove('fl')},110)}
+  function flashDot(el,pid){var i=el.querySelector('.port[data-p="'+pid+'"] i');if(!i)return;i.classList.add('fl');clearTimeout(i._fl);i._fl=setTimeout(function(){i.classList.remove('fl')},160)}
+  // a selected or dragged pane comes to the front (panes stay below the monitor windows, which start at z-index 60)
+  var nodeZ=3;
+  function front(el){
+    if(!el)return;
+    if(++nodeZ>50){var all=Object.keys(els).map(function(k){return els[k]}).sort(function(a,b){return (+a.style.zIndex||2)-(+b.style.zIndex||2)});all.forEach(function(e,i){e.style.zIndex=3+i});nodeZ=3+all.length}
+    el.style.zIndex=nodeZ;
+  }
   function refresh(n){renderNode(n);if(selNode===n.id)inspect();drawWires()}
 
   // ---------- node actions ----------
   function toggleGui(n,fromMidi){
     if(n.missing||n.eid===undefined)return Promise.resolve();
     if(n.guiOpen){return api.call('plugin.guiClose',{nodeId:n.eid}).then(function(){n.guiOpen=false;refresh(n)})}
-    var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(fromMidi&&settings.centerGuis)p.center=true;else if(n.guiPos){p.x=n.guiPos[0];p.y=n.guiPos[1]}
+    var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(fromMidi&&settings.centerGuis!==false)p.center=2;else if(n.guiPos){p.x=n.guiPos[0];p.y=n.guiPos[1]}
     return api.call('plugin.guiOpen',p).then(function(r){n.guiOpen=true;
       if(r&&r.selfScale&&!n.selfDpi){n.selfDpi=true;settings.selfDpi=settings.selfDpi||{};settings.selfDpi[n.uid]=true;saveSettings();markDirty();say(dispName(n)+' scales its own window: remembered for next time')}
       refresh(n)}).catch(function(e){say(e.message)});
   }
-  function act(n,k,fromMidi){
-    if(k==='gui'){toggleGui(n,fromMidi);return}
+  // Parameters changed in the plugin's own window arrive as param.changed events: keep the list, the sliders and Bypass up to date.
+  function setBypassFromParam(n,v){var b=v>=0.5;if(!!n.bypass===b)return;n.bypass=b;markDirty();renderNode(n);if(selNode===n.id)inspect();drawWires()}
+  function paramsChanged(n,p){
+    if(p.all){syncParams(n);return}
+    (p.params||[]).forEach(function(c){
+      var q=parOf(n,c.id);if(q){q.value=c.value;if(c.text)q.text=c.text}
+      if(String(c.id)===String(n.bypId)){setBypassFromParam(n,c.value);return}
+      var r=parRow(n,c.id);if(r){var rg=r.querySelector('input[type=range]');if(rg&&document.activeElement!==rg)rg.value=Math.round(c.value*1000);if(c.text)r.querySelector('output').textContent=c.text}
+    });
+    markDirty();
+  }
+  // read every parameter again (after the plugin window closes, or when the plugin says many changed)
+  function syncParams(n){
+    if(n.missing||n.eid===undefined)return;
+    api.call('plugin.params',{nodeId:n.eid}).then(function(ps){
+      n.params=ps;
+      if(n.bypId!==undefined){var b=parOf(n,n.bypId);if(b)setBypassFromParam(n,b.value)}
+      if(selNode===n.id&&$('paramlist')){var f=$('pfilter');renderParams(n,f?f.value.toLowerCase():'')}
+    }).catch(function(){});
+  }
+  // want: true / false sets the state (an On or Off trigger); undefined flips it
+  function act(n,k,fromMidi,want){
+    if(k==='gui'){if(want!==undefined&&!!n.guiOpen===want)return;toggleGui(n,fromMidi);return}
+    if(want!==undefined&&((k==='power'&&!!n.power===want)||(k==='bypass'&&!!n.bypass===want)))return;
+
     if(k==='power'){n.power=!n.power;if(n.eid!==undefined)api.call('plugin.flags',{nodeId:n.eid,power:n.power}).catch(function(){})}
+    else if(k==='bypass'&&n.bypId!==undefined){
+      n.bypass=!n.bypass;var bp=parOf(n,n.bypId);if(bp)bp.value=n.bypass?1:0;markDirty();say(dispName(n)+': '+(n.bypass?'bypassed':'bypass off'));
+      api.call('plugin.setParam',{nodeId:n.eid,id:n.bypId,value:n.bypass?1:0}).catch(function(){}).then(function(){refresh(n)});return;
+    }
     else if(k==='bypass'){n.bypass=!n.bypass;if(n.eid!==undefined)api.call('plugin.flags',{nodeId:n.eid,bypass:n.bypass}).catch(function(){})}
     markDirty();
     say(dispName(n)+': '+(k==='power'?(n.power?'powered on':'powered off, audio and MIDI stopped'):(n.bypass?'bypassed':'bypass off')));
     refresh(n);
   }
   api.on(function(name,p){
-    if(name==='gui.closed'){var n=byEid(p.nodeId);if(n){n.guiOpen=false;n.guiPos=[p.x,p.y];refresh(n)}}
+    if(name==='gui.closed'){var n=byEid(p.nodeId);if(n){n.guiOpen=false;n.guiPos=[p.x,p.y];refresh(n);syncParams(n)}}
+    if(name==='param.changed'){var pn=byEid(p.nodeId);if(pn)paramsChanged(pn,p)}
     if(name==='midi.activity')p.nodes.forEach(function(a){
       var n=a.id!==undefined?byEid(a.id):nodes.filter(function(x){return x.id===a.ref})[0],el=n&&els[n.id];if(!el)return;
       // a plugin has its MIDI input port 'm0' and its MIDI output port 'mo0'; a MIDI device node has the one port 'm0'
@@ -164,34 +201,196 @@
   });
 
   // ---------- MIDI learn: a window waits for a message, then offers every version of it ----------
-  function fmtB(m){
-    var d=m.dev==='any'?'Any device':m.dev,c=m.ch==='any'?'any channel':'Ch '+m.ch,t;
+  function fmtB(m,k){
+    var d=m.dev==='any'?'Any device':devLabel(m.dev,DEVS),c=m.ch==='any'?'any channel':'Ch '+m.ch,t;
     if(m.type==='cc')t='CC '+m.num+(m.val==='any'?'':' = '+m.val);
     else if(m.type==='note')t='Note '+nn(m.num);
     else if(m.type==='pc')t='Program change '+m.num;
     else t='Pitch bend';
+    if(m.act)t+=' → '+actWord(k,m.act);
     return d+' · '+c+' · '+t;
   }
   var LB={power:'Power',bypass:'Bypass',gui:'Open GUI',enable:'Enable/disable',tap:'Set tempo (tap tempo)',closeall:'Close all plugin windows'};
-  function ownName(o){return o===G?'Global':o.pa?'Wire':dispName(o)}
-  function refreshOwn(o){if(o===G||o.pa)inspect();else refresh(o)}
+  function ownName(o){return o===G?'Global':o.pa?'Wire '+(byId(o.a)?dispName(byId(o.a)):'?')+' → '+(byId(o.b)?dispName(byId(o.b)):'?'):dispName(o)}
   function ownerOf(kind,id){return kind==='g'?G:kind==='w'?wireById(+id):byId(id)}
-  var LS=null,ldlg=null;
-  function learn(o,k){
-    var m=o.learn[k];
-    if(m&&m.w){endLearn(true);return}
+  // Every action or parameter (a key) of an owner has a list of triggers. Old projects stored one trigger per key.
+  function trigs(o,k){var v=o.learn&&o.learn[k];return !v?[]:Array.isArray(v)?v:[v]}
+  function normL(l){var o={};Object.keys(l||{}).forEach(function(k){var v=(Array.isArray(l[k])?l[k]:[l[k]]).filter(function(t){return t&&!t.w}).map(function(t){var c={};Object.keys(t).forEach(function(x){if(x[0]!=='_')c[x]=t[x]});return c});if(v.length)o[k]=v});return o}
+  function trigLabel(k,t){return LB[k]||(t&&t.lb)||k}
+  function trigMiss(t){return t.dev!=='any'&&DEVS.indexOf(t.dev)<0}
+  function sameTrig(a,b){return a.dev===b.dev&&a.ch===b.ch&&a.type===b.type&&a.num===b.num&&a.val===b.val&&(a.act||'')===(b.act||'')}
+  // the cog button that opens an action's or parameter's triggers: grey with none, coloured with some
+  function cogBtn(o,k,lb){
+    var ok=o===G?'g':o.pa?'w':'n',oid=o===G?'g':o.id,c=trigs(o,k).length;
+    return '<button class="cog'+(c?' has':'')+'" data-a="trig" data-k="'+escapeHtml(k)+'" data-o="'+ok+'" data-n="'+escapeHtml(oid)+'" data-lb="'+escapeHtml(lb)+'" title="MIDI triggers'+(c?' ('+c+')':': none set')+'" aria-label="MIDI triggers for '+escapeHtml(lb)+(c?', '+c+' set':', none set')+'"><svg viewBox="0 0 24 24">'+P_GUI+'</svg></button>';
+  }
+  function trigChanged(o,k){
+    document.querySelectorAll('.cog[data-a="trig"]').forEach(function(b){var ow=ownerOf(b.dataset.o,b.dataset.n);if(!ow)return;var c=trigs(ow,b.dataset.k).length;b.classList.toggle('has',c>0);b.title='MIDI triggers'+(c?' ('+c+')':': none set')});
+    if(o!==G&&!o.pa&&!o.io&&els[o.id])renderNode(o);
+    if(trigDlg)trigDlg.render();
+  }
+  var LS=null,ldlg=null,trigDlg=null;
+  // option lists for the trigger fields
+  function isBoolKey(k){return k==='power'||k==='bypass'||k==='enable'||k==='gui'}
+  function actWord(k,a){return k==='gui'?(a==='on'?'Open':'Close'):(a==='on'?'On':'Off')}
+  function trigDevs(extra){var devs=[];[DEVS,ENAB_IN,AVAIL_IN,EXTRA_IN].forEach(function(a){(a||[]).forEach(function(d){if(devs.indexOf(d)<0)devs.push(d)})});if(extra&&extra!=='any'&&devs.indexOf(extra)<0)devs.push(extra);return devs}
+  function opts(list,cur){return list.map(function(p){return '<option value="'+escapeHtml(String(p[0]))+'"'+(String(p[0])===String(cur)?' selected':'')+'>'+escapeHtml(String(p[1]))+'</option>'}).join('')}
+  function devOpts(cur){var d=trigDevs(cur);return opts([['any','Any device']].concat(d.map(function(x){return [x,devLabel(x,d)]})),cur)}
+  function chOpts(cur){var a=[['any','Any channel']];for(var c=1;c<=16;c++)a.push([c,c]);return opts(a,cur)}
+  function valOpts(cur){var a=[['any','Any']];for(var v=0;v<=127;v++)a.push([v,v]);return opts(a,cur)}
+  var TYPE_OPTS=[['note','Note'],['cc','Controller (CC)'],['pc','Program change'],['pb','Pitch bend']];
+  var NUM_LABEL={note:'Note number',cc:'Controller number',pc:'Program number'};
+  // the window for one action or parameter: its triggers, each with a Delete button, and a button to learn another
+  function openTrig(o,k,lb){
+    lb=lb||trigLabel(k,trigs(o,k)[0]);
+    if(trigDlg)trigDlg.close();
+    var d=dialog('MIDI triggers: '+ownName(o)+' — '+lb,1120,'<div id="tlist" style="padding:12px 16px"></div>',[{label:'Learn a new trigger',id:'tnew',action:function(){learn(o,k,lb)}},{label:'Add manually',id:'tman',action:function(){openManual(o,k,lb)}},{label:'Close',primary:true}]);
+    trigDlg=d;d.onclose=function(){if(trigDlg===d)trigDlg=null};
+    d.render=function(){
+      var a=trigs(o,k),box=d.body.querySelector('#tlist');
+      var isB=isBoolKey(k),W=function(x){return actWord(k,x)},items=[],used=[];
+      // the On and Off triggers of one controller (same source, channel and number) are shown as one row
+      a.forEach(function(t){
+        if(used.indexOf(t)>-1)return;
+        var u=null;
+        if(isB&&t.type==='cc'&&t.act==='on')u=a.filter(function(x){return x!==t&&x.act==='off'&&x.type==='cc'&&x.dev===t.dev&&x.ch===t.ch&&x.num===t.num&&used.indexOf(x)<0})[0]||null;
+        if(u)used.push(u);
+        items.push({t:t,u:u});
+      });
+      box.innerHTML=items.length?items.map(function(it,i){
+        var t=it.t,begin=isB&&t.type==='cc'&&(it.u||!t.act);
+        return '<div class="trow ed" data-i="'+i+'">'+
+          '<label class="tf"><span>Source</span><select class="f-dev">'+devOpts(t.dev)+'</select></label>'+
+          '<label class="tf"><span>Channel</span><select class="f-ch">'+chOpts(t.ch)+'</select></label>'+
+          '<label class="tf"><span>Event</span><select class="f-type">'+opts(TYPE_OPTS,t.type)+'</select></label>'+
+          '<label class="tf f-numw"><span class="f-numl"></span><input class="f-num" type="number" min="0" max="127" step="1" value="'+(t.num===null||t.num===undefined?'':t.num)+'"></label>'+
+          (begin?'<label class="tf"><span>Behaviour</span><select class="f-beh">'+opts([['tog','Toggle'],['onoff','On and Off values']],it.u?'onoff':'tog')+'</select></label>':'')+
+          (it.u?'<label class="tf"><span>'+W('on')+' value</span><select class="f-on">'+valOpts(t.val)+'</select></label><label class="tf"><span>'+W('off')+' value</span><select class="f-off">'+valOpts(it.u.val)+'</select></label>':
+            '<label class="tf f-valw"><span>Value</span><select class="f-val">'+valOpts(t.val)+'</select></label>')+
+          (isB&&!begin?'<label class="tf"><span>Action</span><select class="f-act">'+opts([['','Toggle'],['on',W('on')],['off',W('off')]],t.act||'')+'</select></label>':'')+
+          '<button class="btn danger" data-del="'+i+'">Delete</button>'+
+          (trigMiss(t)?'<span class="miss tmiss">device not connected</span>':'')+'</div>'}).join(''):'<p class="mute" style="margin:0">No triggers yet. Choose Learn a new trigger, then move a control or press a key on your controller, or choose Add manually. Every field of a trigger can be changed here.</p>';
+      function save(){o.learn[k]=trigs(o,k);pushBindings();markDirty()}
+      box.querySelectorAll('[data-del]').forEach(function(b){b.addEventListener('click',function(){
+        var it=items[+b.dataset.del],arr=trigs(o,k);
+        [it.t,it.u].forEach(function(x){var j=x?arr.indexOf(x):-1;if(j>-1)arr.splice(j,1)});
+        if(arr.length)o.learn[k]=arr;else delete o.learn[k];
+        pushBindings();markDirty();trigChanged(o,k);say('Trigger deleted')})});
+      box.querySelectorAll('.trow.ed').forEach(function(row){
+        var it=items[+row.dataset.i],t=it.t,u=it.u,g=function(c){return row.querySelector(c)};
+        function vis(){var ty=g('.f-type').value;g('.f-numw').hidden=ty==='pb';var v=g('.f-valw');if(v)v.hidden=ty!=='cc';g('.f-numl').textContent=NUM_LABEL[ty]||''}
+        function put(x,c){Object.keys(x).forEach(function(y){delete x[y]});Object.keys(c).forEach(function(y){x[y]=c[y]})}
+        function change(){
+          var ty=g('.f-type').value,nv=g('.f-num').value,num=ty==='pb'?null:(/^\d+$/.test(nv)&&+nv<=127?+nv:undefined);
+          g('.f-num').setAttribute('aria-invalid',num===undefined?'true':'false');
+          if(num===undefined)return;
+          var base={dev:g('.f-dev').value,ch:g('.f-ch').value==='any'?'any':+g('.f-ch').value,type:ty,num:num};
+          if(t.lb)base.lb=t.lb;
+          var arr=trigs(o,k),keep=ty===t.type,c1,c2=null,pv=function(sel){var v=g(sel).value;return v==='any'?'any':+v};
+          if(u&&ty==='cc'){
+            var on=pv('.f-on'),off=pv('.f-off');
+            if(on==='any'&&off==='any'||on===off){say('The '+W('on')+' and '+W('off')+' values must differ, and cannot both be Any');d.render();return}
+            c1=Object.assign({},base,{val:on,act:'on'});c2=Object.assign({},base,{val:off,act:'off'});
+          }else{
+            c1=Object.assign({},base,{val:ty==='cc'?(g('.f-val')?pv('.f-val'):'any'):ty==='pc'?null:'any'});
+            var ac=g('.f-act');if(ac&&ac.value)c1.act=ac.value;
+          }
+          if(arr.some(function(x){return x!==t&&x!==u&&(sameTrig(x,c1)||(c2&&sameTrig(x,c2)))})){say('That trigger already exists');d.render();return}
+          put(t,c1);
+          if(u){if(c2)put(u,c2);else{var j=arr.indexOf(u);if(j>-1)arr.splice(j,1)}}
+          save();say('Trigger changed: '+fmtB(t,k));
+          if(!keep||(u&&!c2))d.render();else vis();
+        }
+        // switching between Toggle and On and Off values makes or removes the second trigger of the pair
+        function behave(){
+          var arr=trigs(o,k),b=g('.f-beh').value;
+          if(b==='onoff'&&!u){
+            var onv=t.val==='any'?127:t.val,offv=onv===0?127:0,uu=Object.assign({},t,{val:offv,act:'off'});
+            t.val=onv;t.act='on';delete t._prev;arr.splice(arr.indexOf(t)+1,0,uu);
+          }else if(b==='tog'&&u){
+            var j=arr.indexOf(u);if(j>-1)arr.splice(j,1);t.val=u.val==='any'?'any':t.val;delete t.act;
+          }
+          o.learn[k]=arr;save();d.render();
+        }
+        vis();
+        row.querySelectorAll('select,input').forEach(function(e){
+          if(e.classList.contains('f-beh')){e.addEventListener('change',behave);return}
+          e.addEventListener('change',change);if(e.type==='number')e.addEventListener('input',change)});
+      });
+    };
+    d.render();d.tnew.focus();
+  }
+  // add a trigger by choosing its source, event type, number and value. Power, Bypass and Enable can use an On value and an Off value of one controller.
+  // Only the fields that matter for the chosen event are shown; for a controller on those three, the values appear once a behaviour is chosen.
+  function openManual(o,k,lb){
+    var isB=isBoolKey(k);
+    function sel(id,label,o2){return '<div class="row" id="r_'+id+'"><label for="'+id+'">'+label+'</label><select id="'+id+'">'+o2+'</select></div>'}
+    var h='<div style="padding:12px 16px;display:grid;gap:2px">'+
+      sel('mdev','Source',devOpts('any'))+sel('mch','Channel',chOpts('any'))+sel('mtype','Event',opts(TYPE_OPTS,'note'))+
+      '<div class="row" id="r_mnum"><label for="mnum" id="mnuml">Note number</label><span><input type="number" id="mnum" min="0" max="127" step="1" value="60" style="width:90px"> <span id="mnote" class="mono"></span></span></div>'+
+      '<div class="row" id="r_mbeh"><label id="mbehl">Behaviour</label><div role="radiogroup" aria-labelledby="mbehl" style="display:flex;gap:16px"><label><input type="radio" name="mbeh" value="tog"> Toggle</label><label><input type="radio" name="mbeh" value="onoff"> '+actWord(k,'on')+' and '+actWord(k,'off')+' values</label></div></div>'+
+      sel('mval','Value',valOpts('any'))+
+      sel('mon',actWord(k,'on')+' value',valOpts(127))+sel('moff',actWord(k,'off')+' value',valOpts(0))+
+      '<p class="mute" id="mhelp" style="font-size:11.5px;margin:6px 0 0"></p><p class="status-warn" id="merr" style="margin:4px 0 0" role="alert"></p></div>';
+    var d=dialog('Add a MIDI trigger: '+ownName(o)+' — '+lb,520,h,[{label:'Cancel'},{label:'Add trigger',id:'madd',primary:true,action:function(){add()}}]);
+    var q=function(id){return d.body.querySelector('#'+id)};
+    function show(id,on){q('r_'+id).hidden=!on}
+    function beh(){var r=d.body.querySelector('input[name="mbeh"]:checked');return r?r.value:''}
+    function upd(){
+      var t=q('mtype').value,cc=t==='cc',b=beh();
+      show('mnum',t!=='pb');q('mnuml').textContent=NUM_LABEL[t]||'';q('mnote').textContent=t==='note'?nn(+q('mnum').value||0):'';
+      show('mbeh',cc&&isB);
+      show('mval',cc&&(!isB||b==='tog'));
+      show('mon',cc&&isB&&b==='onoff');show('moff',cc&&isB&&b==='onoff');
+      q('mhelp').textContent=
+        t==='note'?'Fires whenever this note is pressed, whatever the velocity.':
+        t==='pc'?'Fires when this program change arrives.':
+        t==='pb'?'Fires when the bend moves up through the middle.':
+        isB&&!b?'Toggle flips the state with one value. On and Off values set it, with a value for each.':
+        b==='onoff'?'The On value turns it on and the Off value turns it off, both on the same controller number. "Any" means every other value.':
+        q('mval').value==='any'?'Fires once when the value reaches 64 or more, so a button\'s press and release count as one.':'Fires only when exactly this value arrives.';
+      q('merr').textContent='';
+    }
+    d.body.addEventListener('input',upd);d.body.addEventListener('change',upd);
+    upd();
+    function rng(id){var v=q(id).value;return v==='any'?'any':+v}
+    function add(){
+      var t=q('mtype').value,base={dev:q('mdev').value,ch:q('mch').value==='any'?'any':+q('mch').value,type:t},list=[],err='';
+      if(k.indexOf('p:')===0)base.lb=lb;
+      var nv=q('mnum').value,n=t==='pb'?null:(/^\d+$/.test(nv)&&+nv<=127?+nv:undefined);
+      if(n===undefined)err='The number must be between 0 and 127.';
+      else if(t==='note')list.push(Object.assign({},base,{num:n,val:'any'}));
+      else if(t==='pc')list.push(Object.assign({},base,{num:n,val:null}));
+      else if(t==='pb')list.push(Object.assign({},base,{num:null,val:'any'}));
+      else if(isB&&!beh())err='Choose a behaviour: Toggle, or On and Off values.';
+      else if(isB&&beh()==='onoff'){
+        var on=rng('mon'),off=rng('moff');
+        if(on==='any'&&off==='any')err='The On and Off values cannot both be Any.';
+        else if(on===off)err='The On and Off values must be different.';
+        else{list.push(Object.assign({},base,{num:n,val:on,act:'on'}));list.push(Object.assign({},base,{num:n,val:off,act:'off'}))}
+      }else list.push(Object.assign({},base,{num:n,val:rng('mval')}));
+      if(err){q('merr').textContent=err;return}
+      var arr=trigs(o,k),added=0;
+      list.forEach(function(b){if(!arr.some(function(x){return sameTrig(x,b)})){arr.push(b);added++}});
+      o.learn[k]=arr;d.close();
+      say(added?ownName(o)+': '+lb+' trigger added: '+list.map(function(x){return fmtB(x,k)}).join('; '):'That trigger is already set');
+      pushBindings();markDirty();trigChanged(o,k);if(trigDlg&&trigDlg.tman)trigDlg.tman.focus();
+    }
+    q('mdev').focus();
+  }
+  function learn(o,k,lb){
     if(LS)endLearn(true);
-    LS={o:o,k:k,prev:m,got:null,anyCh:false,sel:0};
-    o.learn[k]={w:true};say('MIDI learn: waiting for a MIDI message...');refreshOwn(o);
+    LS={o:o,k:k,lb:lb||trigLabel(k),got:null,anyCh:false,sel:0};
+    say('MIDI learn: waiting for a MIDI message...');
     api.call('midi.setLearn',{on:true}).catch(function(){});
     openLearn();
   }
   function endLearn(cancel){
-    if(!LS)return;var q=LS;LS=null;
+    if(!LS)return;LS=null;
     api.call('midi.setLearn',{on:false}).catch(function(){});
-    if(cancel){if(q.prev)q.o.learn[q.k]=q.prev;else delete q.o.learn[q.k];say('MIDI learn cancelled')}
+    if(cancel)say('MIDI learn cancelled');
     if(ldlg)ldlg.classList.remove('on');
-    refreshOwn(q.o);
+    if(trigDlg&&trigDlg.tnew)trigDlg.tnew.focus();
   }
   function variants(g){
     var out=[],devs=[g.dev,'any'];
@@ -210,7 +409,7 @@
     var head='<div class="win" style="width:min(480px,100%)"><div class="title"><span id="ltitle"></span></div><div class="body" style="padding:16px">',tail='</div></div>';
     var h;
     if(!LS.got){
-      h=head+'<div class="lwait"><span class="dot"></span><b>Waiting for a MIDI message...</b></div><p class="mute" style="margin:0">Move a control or press a key on your controller. Existing MIDI bindings are paused while this window is open. MIDI clock and other background messages are ignored.</p>'+
+      h=head+'<div class="lwait"><span class="dot"></span><b>Waiting for a MIDI message...</b></div><p class="mute" style="margin:0">Move a control or press a key on your controller. Existing MIDI triggers are paused while this window is open. MIDI clock and other background messages are ignored.</p>'+
         (DEVS.length?'<p class="mute" style="font-size:12px;margin:12px 0 0">Listening on: '+DEVS.map(escapeHtml).join(', ')+'</p>':'<p class="status-warn" style="margin:12px 0 0">No MIDI input device is enabled. Turn one on in Engine &gt; Audio and MIDI settings.</p>')+
         '<div class="foot" style="display:flex;justify-content:flex-end;gap:8px;padding-top:14px"><button class="btn" id="lcancel">Cancel</button></div>'+tail;
     }else{
@@ -222,7 +421,7 @@
         '<p class="mute" id="lnote" style="font-size:11.5px;margin:10px 0 0"></p>'+
         '<div class="foot" style="display:flex;justify-content:flex-end;gap:8px;padding-top:14px"><button class="btn" id="lagain">Listen again</button><button class="btn" id="lcancel">Cancel</button><button class="btn pri" id="luse">Use this trigger</button></div>'+tail;
     }
-    ldlg.innerHTML=h;$('ltitle').textContent='MIDI learn: '+ownName(LS.o)+' — '+LB[LS.k];
+    ldlg.innerHTML=h;$('ltitle').textContent='MIDI learn: '+ownName(LS.o)+' — '+LS.lb;
     $('lcancel').addEventListener('click',function(){endLearn(true)});
     if(!LS.got){$('lcancel').focus();return}
     var vs2=variants(LS.got);
@@ -233,38 +432,81 @@
     ldlg.querySelectorAll('input[name="lv"]').forEach(function(r){r.addEventListener('change',function(){LS.sel=+r.value;labels()})});
     $('lany').addEventListener('change',function(e){LS.anyCh=e.target.checked;labels()});
     $('lagain').addEventListener('click',function(){LS.got=null;LS.anyCh=false;renderLearn()});
-    $('luse').addEventListener('click',function(){var q=LS,bd=bindingOf(vs2[q.sel]);q.o.learn[q.k]=bd;LS=null;api.call('midi.setLearn',{on:false}).catch(function(){});ldlg.classList.remove('on');say(ownName(q.o)+': '+LB[q.k]+' bound to '+fmtB(bd));pushBindings();markDirty();refreshOwn(q.o)});
+    $('luse').addEventListener('click',function(){
+      var q=LS,bd=bindingOf(vs2[q.sel]);if(q.k.indexOf('p:')===0)bd.lb=q.lb;
+      var arr=trigs(q.o,q.k);
+      if(arr.some(function(t){return sameTrig(t,bd)}))say('That trigger is already set')
+      else{arr.push(bd);q.o.learn[q.k]=arr;say(ownName(q.o)+': '+q.lb+' trigger added: '+fmtB(bd))}
+      LS=null;api.call('midi.setLearn',{on:false}).catch(function(){});ldlg.classList.remove('on');
+      pushBindings();markDirty();trigChanged(q.o,q.k);if(trigDlg&&trigDlg.tnew)trigDlg.tnew.focus();
+    });
     ldlg.querySelector('input[name="lv"]:checked').focus();
   }
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&LS)endLearn(true)});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&LS){e.stopImmediatePropagation();endLearn(true)}});
 
-  // every learned trigger, as the engine needs it (it swallows matching messages and reports them to us)
+  // every trigger, as the engine needs it (it reports matching messages to us; they still flow on to the graph)
   function allOwners(){var o=[G];nodes.forEach(function(n){o.push(n)});conns.forEach(function(c){o.push(c)});return o}
   function pushBindings(){
     var b=[];
-    allOwners().forEach(function(o){Object.keys(o.learn||{}).forEach(function(k){var m=o.learn[k];if(m&&!m.w)b.push({device:m.dev,ch:m.ch,type:m.type,num:m.num})})});
+    allOwners().forEach(function(o){Object.keys(o.learn||{}).forEach(function(k){trigs(o,k).forEach(function(m){b.push({device:m.dev,ch:m.ch,type:m.type,num:m.num})})})});
     api.call('midi.setBindings',{bindings:b}).catch(function(){});
   }
-  function fire(o,k){
+  // every trigger in the project, one row each, with a button that opens the window for that action or parameter
+  function openTrigList(){
+    var rows=[];
+    allOwners().forEach(function(o){Object.keys(o.learn||{}).forEach(function(k){trigs(o,k).forEach(function(t){rows.push({o:o,k:k,t:t,lb:trigLabel(k,t)})})})});
+    var h='<div style="padding:12px 16px">'+(rows.length?'<table class="ttab"><thead><tr><th>Target</th><th>Action or parameter</th><th>Trigger</th><th></th></tr></thead><tbody>'+rows.map(function(r,i){return '<tr><td>'+escapeHtml(ownName(r.o))+'</td><td>'+escapeHtml(r.lb)+'</td><td class="mono'+(trigMiss(r.t)?' miss':'')+'">'+escapeHtml(fmtB(r.t,r.k))+(trigMiss(r.t)?' (device not connected)':'')+'</td><td><button class="btn" data-e="'+i+'">Edit</button></td></tr>'}).join('')+'</tbody></table>':'<p class="mute" style="margin:0">No MIDI triggers are set. Use the cog next to an action or parameter to add one.</p>')+'</div>';
+    var d=dialog('MIDI triggers',760,h,[{label:'Close',primary:true}]);
+    d.body.querySelectorAll('[data-e]').forEach(function(b){b.addEventListener('click',function(){var r=rows[+b.dataset.e];d.close();openTrig(r.o,r.k,r.lb)})});
+  }
+  function fire(o,k,want){
     if(o===G){if(k==='tap')tapTempo();else if(k==='closeall')closeAllGuis();return}
-    if(o.pa){if(k==='enable'){o.en=!o.en;say('Wire '+(o.en?'enabled':'disabled'));if(selWire===o.id)inspect();drawWires()}return}
-    if(k==='power'||k==='bypass'||k==='gui')act(o,k,true);
+    if(o.pa){if(k==='enable'){if(want!==undefined&&!!o.en===want)return;o.en=want===undefined?!o.en:want;say('Wire '+(o.en?'enabled':'disabled'));if(selWire===o.id)inspect();drawWires()}return}
+    if(k==='power'||k==='bypass'||k==='gui')act(o,k,true,want);
   }
   function closeAllGuis(){api.call('gui.closeAll').then(function(){nodes.forEach(function(n){n.guiOpen=false;if(!n.io)refresh(n)})}).catch(function(){})}
+  // does this message trigger b? A press fires once: a note on, a program change, an exact controller value, or an "any value" controller crossing 64.
+  function edge(b,m){
+    if(b.type==='pc')return true;
+    if(b.type==='note')return m.val>0;  // a note press, whatever its velocity (a release arrives as velocity 0)
+    if(b.act&&b.val==='any')return true;  // On/Off with "any": every value, except one the other trigger of the pair uses (see shadowed)
+    if(b.val!=='any')return m.val===b.val;
+    var prev=b._prev===undefined?(b.type==='pb'?-1:0):b._prev;b._prev=m.val;
+    return b.type==='pb'?(m.val>=0&&prev<0):(m.val>=64&&prev<64);
+  }
+  // Parameters: a controller or pitch bend on "any value" sets the parameter to the value it sends; any other trigger flips it between 0 and 1.
+  var parQ={};
+  function parRow(n,id){if(selNode!==n.id)return null;var rs=document.querySelectorAll('#paramlist .prm[data-pid]');for(var i=0;i<rs.length;i++)if(rs[i].dataset.pid===String(id))return rs[i];return null}
+  function parOf(n,id){return (n.params||[]).filter(function(p){return String(p.id)===String(id)})[0]}
+  function parSet(n,id,v){
+    v=Math.max(0,Math.min(1,v));var key=n.id+'|'+id,first=!parQ[key];parQ[key]={v:v};
+    var r=parRow(n,id),p=parOf(n,id);
+    if(r){var rg=r.querySelector('input[type=range]');if(rg)rg.value=Math.round(v*1000)}
+    if(p)p.value=v;
+    markDirty();
+    if(first)requestAnimationFrame(function(){var q=parQ[key];delete parQ[key];
+      api.call('plugin.setParam',{nodeId:n.eid,id:id,value:q.v}).then(function(res){var rr=parRow(n,id),pp=parOf(n,id);if(pp)pp.text=res.text;if(rr)rr.querySelector('output').textContent=res.text}).catch(function(){})});
+  }
+  function parToggle(n,id){
+    (n.params?Promise.resolve(n.params):api.call('plugin.params',{nodeId:n.eid}).then(function(ps){n.params=ps;return ps})).then(function(){var p=parOf(n,id);parSet(n,id,p&&p.value>=0.5?0:1)}).catch(function(){});
+  }
+  function firePar(n,id,b,m){
+    if(n.eid===undefined||n.missing)return;
+    if((b.type==='cc'||b.type==='pb')&&b.val==='any'){parSet(n,id,b.type==='cc'?m.val/127:(m.val+8192)/16383);return}
+    if(edge(b,m))parToggle(n,id);
+  }
+  function shadowed(arr,b,m){return !!b.act&&b.val==='any'&&arr.some(function(x){return x!==b&&x.act&&x.act!==b.act&&x.type===b.type&&x.num===b.num&&x.val===m.val})}
   function dispatchMidi(msgs){
     msgs.forEach(function(m){
-      allOwners().forEach(function(o){Object.keys(o.learn||{}).forEach(function(k){
-        var b=o.learn[k];if(!b||b.w||b.type!==m.type)return;
+      allOwners().forEach(function(o){Object.keys(o.learn||{}).forEach(function(k){trigs(o,k).forEach(function(b,_i,arr){
+        if(b.type!==m.type)return;
         if(b.dev!=='any'&&b.dev!==m.device)return;
         if(b.ch!=='any'&&b.ch!==m.ch)return;
         if(b.type!=='pb'&&b.num!==m.num)return;
-        var go=false;
-        if(b.type==='pc')go=true;
-        else if(b.type==='note')go=m.val>0;  // a note press, whatever its velocity (a release arrives as velocity 0)
-        else if(b.val!=='any')go=m.val===b.val;
-        else{var prev=b._prev===undefined?(b.type==='pb'?-1:0):b._prev;go=b.type==='pb'?(m.val>=0&&prev<0):(m.val>=64&&prev<64);b._prev=m.val}
-        if(go)fire(o,k);
-      })});
+        if(k.indexOf('p:')===0){firePar(o,k.slice(2),b,m);return}
+        if(shadowed(arr,b,m))return;
+        if(edge(b,m))fire(o,k,b.act==='on'?true:b.act==='off'?false:undefined);
+      })})});
     });
   }
   api.on(function(name,p){
@@ -281,9 +523,8 @@
   function inspect(){
     var c=selWire&&wireById(selWire),n=byId(selNode);
     Object.keys(els).forEach(function(k){els[k].classList.toggle('sel',k===selNode||multi.indexOf(k)>-1)});
-    $('stat').textContent='Selected: '+(c?'wire':n?dispName(n):multi.length>1?multi.length+' nodes':'nothing');
     if(c){inspectWire(c);return}
-    if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI learn</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis?' checked':'')+'> Open windows from an Open GUI trigger in the middle of the screen</label><p class="mute" style="font-size:11.5px;margin:4px 0 0">Only for plugin windows opened by a learned Open GUI trigger. When off, and for windows you open with the button, a window opens where it was last.</p>';
+    if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI triggers</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table><label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:10px"><input type="checkbox" id="centergui"'+(settings.centerGuis!==false?' checked':'')+'> Open windows from an Open GUI trigger centred and full screen</label>';
       $('centergui').addEventListener('change',function(e){settings.centerGuis=e.target.checked;saveSettings()});return}
     if(n.io){insp.innerHTML='<h3>Device node</h3><h2></h2><p class="mute">Hardware connection. Change devices and channels in Audio and MIDI settings.</p><button class="btn" id="opensettings">Audio and MIDI settings...</button>';insp.querySelector('h2').textContent=n.t;$('opensettings').addEventListener('click',openSettings);return}
     var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name">'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';
@@ -292,14 +533,14 @@
       if(n.ob&&n.ob.length>1){var cur=n.osh||n.auto;
         h+='<h3>Outputs</h3><div class="row"><label for="oshow">Outputs shown</label><select id="oshow">'+n.ob.map(function(end,i){return '<option value="'+end+'"'+(end===cur?' selected':'')+'>'+(i+1)+(i?' outputs':' output')+' ('+end+' ch)</option>'}).join('')+'</select></div><p class="mute" style="font-size:11.5px;margin-top:0">A plugin cannot tell Rigorous which outputs it has switched on, so choose here the same number as in the plugin. Wires to hidden outputs are kept.</p>';
       }
-      h+='<h3 style="margin-top:12px">MIDI learn</h3><table>'+lrow(n,'power','Power')+lrow(n,'bypass','Bypass')+(n.gui?lrow(n,'gui','Open GUI'):'')+'</table>';
+      if(n.gui)h+='<h3 style="margin-top:12px">MIDI triggers</h3><table>'+lrow(n,'gui','Open GUI')+'</table>';
       h+='<h3 id="phdr" role="button" tabindex="0" aria-expanded="'+!!n.pOpen+'" style="margin-top:12px;cursor:pointer;user-select:none"></h3><div id="pbody"'+(n.pOpen?'':' hidden')+'><input type="search" id="pfilter" placeholder="Filter parameters" aria-label="Filter parameters" style="margin-bottom:6px"><div id="paramlist"><p class="mute" style="font-size:12px">Loading...</p></div></div>';
     }
     insp.innerHTML=h;
     var pn=$('pname');
     pn.value=dispName(n);pn.placeholder=n.t;pn.title='Plugin: '+n.t;
     pn.addEventListener('focus',function(){pn.select()});
-    pn.addEventListener('input',function(){var v=pn.value.trim();n.name=(v===''||v===n.t)?'':pn.value;var t=els[n.id].querySelector('.n');t.textContent=dispName(n);t.title=n.name?'Plugin: '+n.t:'';$('stat').textContent='Selected: '+dispName(n);markDirty()});
+    pn.addEventListener('input',function(){var v=pn.value.trim();n.name=(v===''||v===n.t)?'':pn.value;var t=els[n.id].querySelector('.n');t.textContent=dispName(n);t.title=n.name?'Plugin: '+n.t:'';markDirty()});
     pn.addEventListener('blur',function(){if(pn.value.trim()==='')pn.value=n.t});
     var osel=$('oshow');
     if(osel)osel.addEventListener('change',function(){
@@ -309,7 +550,7 @@
     });
     var ph=$('phdr');
     if(ph){
-      var setHdr=function(){ph.textContent=(n.pOpen?'\u25BE ':'\u25B8 ')+'Parameters'+(n.params?' ('+n.params.length+')':'');ph.setAttribute('aria-expanded',!!n.pOpen);$('pbody').hidden=!n.pOpen};
+      var setHdr=function(){ph.textContent=(n.pOpen?'\u25BE ':'\u25B8 ')+'Parameters'+(n.params?' ('+paramItems(n).length+')':'');ph.setAttribute('aria-expanded',!!n.pOpen);$('pbody').hidden=!n.pOpen};
       n.setHdr=setHdr;setHdr();
       var tog=function(){n.pOpen=!n.pOpen;setHdr()};
       ph.addEventListener('click',tog);ph.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tog()}});
@@ -319,17 +560,32 @@
   function loadParams(n){
     api.call('plugin.params',{nodeId:n.eid}).then(function(ps){
       if(selNode!==n.id||!$('paramlist'))return;
-      n.params=ps;if(n.setHdr)n.setHdr();renderParams(n,'');
+      n.params=ps;
+      if(n.bypId!==undefined){var bp=parOf(n,n.bypId);if(bp&&(bp.value>=0.5)!==!!n.bypass){n.bypass=bp.value>=0.5;renderNode(n)}}  // the plugin's window may have changed it
+      if(n.setHdr)n.setHdr();renderParams(n,'');
       $('pfilter').addEventListener('input',function(e){renderParams(n,e.target.value.toLowerCase())});
     }).catch(function(e){if($('paramlist'))$('paramlist').innerHTML='<p class="status-warn">'+escapeHtml(e.message)+'</p>'});
   }
+  // Power and Bypass come first. The Bypass switch sets the plugin's own Bypass parameter when it has one (which is then not listed twice).
+  // A parameter that picks a preset or program gets no trigger button: a controller sweeping it would load presets one after another.
+  function isProgramPar(p){return !!p.program||/^s*(program|preset)s?s*$/i.test(p.name)}
+  function isBypassPar(p){return /^\s*bypass\s*$/i.test(p.name)}
+  function paramItems(n){
+    var a=[{key:'power',name:'Power',tog:'power'},{key:'bypass',name:'Bypass',tog:'bypass'}];
+    (n.params||[]).forEach(function(p){if(!isBypassPar(p))a.push({key:'p:'+p.id,name:p.name,p:p})});
+    return a;
+  }
   function renderParams(n,q){
     var box=$('paramlist');if(!box)return;
-    var list=(n.params||[]).filter(function(p){return !q||p.name.toLowerCase().indexOf(q)>-1});
-    if(!list.length){box.innerHTML='<p class="mute" style="font-size:12px">'+((n.params||[]).length?'No parameters match.':'This plugin exposes no parameters. Use its own window.')+'</p>';return}
+    var list=paramItems(n).filter(function(it){return !q||it.name.toLowerCase().indexOf(q)>-1});
+    if(!list.length){box.innerHTML='<p class="mute" style="font-size:12px">No parameters match.</p>';return}
     var shown=list.slice(0,150);
-    box.innerHTML=shown.map(function(p,i){return '<div class="prm"><label for="pp'+i+'" title="'+escapeHtml(p.name)+'">'+escapeHtml(p.name)+'</label><output id="po'+i+'">'+escapeHtml(p.text||'')+'</output><input id="pp'+i+'" type="range" min="0" max="1000" value="'+Math.round(p.value*1000)+'"></div>'}).join('')+(list.length>shown.length?'<p class="mute" style="font-size:11.5px">'+(list.length-shown.length)+' more: use the filter.</p>':'');
-    shown.forEach(function(p,i){var r=$('pp'+i),busy=false;
+    box.innerHTML=shown.map(function(it,i){
+      if(it.tog)return '<div class="prm tg"><label for="pp'+i+'"><input id="pp'+i+'" type="checkbox"'+(n[it.tog]?' checked':'')+'> '+it.name+'</label><output>'+(n[it.tog]?'On':'Off')+'</output>'+cogBtn(n,it.key,it.name)+'</div>';
+      var p=it.p;return '<div class="prm" data-pid="'+escapeHtml(String(p.id))+'"><label for="pp'+i+'" title="'+escapeHtml(p.name)+'">'+escapeHtml(p.name)+'</label><output id="po'+i+'">'+escapeHtml(p.text||'')+'</output>'+(isProgramPar(p)?'<span></span>':cogBtn(n,it.key,p.name))+'<input id="pp'+i+'" type="range" min="0" max="1000" value="'+Math.round(p.value*1000)+'"></div>'}).join('')+(list.length>shown.length?'<p class="mute" style="font-size:11.5px">'+(list.length-shown.length)+' more: use the filter.</p>':'');
+    shown.forEach(function(it,i){
+      if(it.tog){$('pp'+i).addEventListener('change',function(){act(n,it.tog)});return}
+      var p=it.p,r=$('pp'+i),busy=false;
       r.addEventListener('input',function(){p.value=r.value/1000;if(busy)return;busy=true;requestAnimationFrame(function(){busy=false;
         api.call('plugin.setParam',{nodeId:n.eid,id:p.id,value:p.value}).then(function(res){p.text=res.text;var o=$('po'+i);if(o)o.textContent=res.text}).catch(function(){});markDirty()})})});
   }
@@ -344,7 +600,7 @@
     return [240,40];
   }
   function newNode(o){
-    o.power=o.power!==false;o.bypass=!!o.bypass;o.guiOpen=false;o.learn=o.learn||{};
+    o.power=o.power!==false;o.bypass=!!o.bypass;o.guiOpen=false;o.learn=normL(o.learn);
     nodes.push(o);renderNode(o);return o;
   }
   // A plugin may have many output buses (a router has up to 16 stereo ones). A host cannot be told which the plugin has switched
@@ -363,16 +619,24 @@
     var m=settings.selfDpi||{};if(m[desc.uid]!==undefined)return !!m[desc.uid];
     return /soundtoys/i.test(info.vendor||desc.vendor||'');
   }
+  // adding one plugin by hand shows the spinner too (a project load already has its own)
   function addPlugin(desc,x,y,saved){
+    var own=!project.loading;if(own)busy(true,'Loading plugin '+(desc.name||'')+'...');
+    return addPluginRaw(desc,x,y,saved).then(function(r){if(own)busy(false);return r},function(e){if(own)busy(false);throw e});
+  }
+  function addPluginRaw(desc,x,y,saved){
     var p0={format:desc.format,path:desc.path,uid:desc.uid};
     return api.call('plugin.add',p0).then(function(info){
       var ports=pluginPorts(info,saved&&saved.outShown),pos=x===undefined?freePos():[x,y];
       var n=newNode({id:(saved&&saved.id)||('n'+(nid++)),eid:info.nodeId,t:info.name||desc.name,f:desc.format,gui:info.hasGui,path:desc.path,uid:desc.uid,x:Math.round(pos[0]),y:Math.round(pos[1]),ins:ports.ins,outs:ports.outs,sh:(saved&&saved.chH)||0,ob:info.outBusEnds||[],auto:info.autoOut||0,osh:(saved&&saved.outShown)||0,vendor:info.vendor||'',selfDpi:dpiSetting(desc,info,saved),
         name:saved&&saved.name||'',power:saved?saved.power!==false:true,bypass:saved&&saved.bypass,learn:saved&&saved.learn||{},guiPos:saved&&saved.guiPos});
       if(n.id.match(/^n\d+$/))nid=Math.max(nid,+n.id.slice(1)+1);
-      if(!n.power||n.bypass)api.call('plugin.flags',{nodeId:n.eid,power:n.power,bypass:n.bypass}).catch(function(){});
       var st=saved&&saved.state?api.call('plugin.setState',{nodeId:n.eid,state:saved.state}).catch(function(){}):Promise.resolve();
-      return st.then(function(){markDirty();return n});
+      // A plugin with its own Bypass parameter does its own bypassing: Bypass in Rigorous then sets that parameter and the engine's pass-through stays off.
+      return st.then(function(){return api.call('plugin.params',{nodeId:n.eid}).then(function(ps){n.params=ps;var b=ps.filter(isBypassPar)[0];if(b){n.bypId=b.id;n.bypass=b.value>=0.5}}).catch(function(){})}).then(function(){
+        if(!n.power||(n.bypass&&n.bypId===undefined))api.call('plugin.flags',{nodeId:n.eid,power:n.power,bypass:n.bypId===undefined&&!!n.bypass}).catch(function(){});
+        if(els[n.id])renderNode(n);
+        markDirty();return n});
     }).catch(function(e){
       if(saved){
         var n=newNode({id:saved.id,t:saved.title||desc.name,f:desc.format,gui:false,missing:1,path:desc.path,uid:desc.uid,error:e.message,x:saved.x,y:saved.y,ins:(saved.ports&&saved.ports.ins)||[],outs:(saved.ports&&saved.ports.outs)||[],name:saved.name||'',power:saved.power!==false,learn:saved.learn||{},state:saved.state});
@@ -403,37 +667,35 @@
   });
   document.addEventListener('click',function(e){
     var b=e.target.closest('.wb[data-k],.gear[data-k],[data-a]');if(!b||!b.dataset.n)return;var n=ownerOf(b.dataset.o||'n',b.dataset.n);if(!n)return;
-    if(b.dataset.a==='learn')learn(n,b.dataset.k);else if(b.dataset.a==='clear'){delete n.learn[b.dataset.k];pushBindings();markDirty();refreshOwn(n)}
-    else if(b.dataset.k==='delete')askDelete(n);else act(n,b.dataset.k);
+    if(b.dataset.a==='trig')openTrig(n,b.dataset.k,b.dataset.lb);
+    else if(b.dataset.k==='delete')askDelete(n);else if(b.dataset.k==='devpower')toggleDevice(n);else if(b.dataset.k==='monitor')openMonitor(n.id.indexOf('midi')===0?'midi':'audio',devMon(n));else act(n,b.dataset.k);
   });
-  document.addEventListener('contextmenu',function(e){var b=e.target.closest('.wb[data-k],.gear[data-k]');if(b&&b.dataset.k!=='delete'){e.preventDefault();learn(byId(b.dataset.n),b.dataset.k)}});
+  document.addEventListener('contextmenu',function(e){var b=e.target.closest('.wb[data-k],.gear[data-k]');if(b&&(b.dataset.k==='power'||b.dataset.k==='bypass'||b.dataset.k==='gui')){e.preventDefault();openTrig(byId(b.dataset.n),b.dataset.k)}});
   function lrow(n,k,label){
-    var ok=n===G?'g':n.pa?'w':'n',oid=n===G?'g':n.id,m=n.learn[k],attr=' data-k="'+k+'" data-o="'+ok+'" data-n="'+oid+'"';
-    var miss=m&&!m.w&&m.dev!=='any'&&DEVS.indexOf(m.dev)<0,txt=m?(m.w?'Waiting for MIDI...':fmtB(m)):'Not mapped';
-    return '<tr><td style="border-bottom:0;padding-bottom:0">'+label+'</td><td style="white-space:nowrap;text-align:right;border-bottom:0;padding-bottom:0"><button class="btn" data-a="learn"'+attr+'>'+(m&&m.w?'Cancel':'Learn')+'</button> '+(m&&!m.w?'<button class="btn" data-a="clear"'+attr+'>Clear</button>':'')+'</td></tr>'+
-      '<tr><td colspan="2" class="mono lmap'+(m?'':' mute')+(miss?' miss':'')+'">'+txt+(miss?' (device not connected)':'')+'</td></tr>';
+    return '<tr><td>'+label+'</td><td style="text-align:right;white-space:nowrap">'+cogBtn(n,k,label)+'</td></tr>';
   }
+  function midiPorts(id,side){var n=byId(id);return n?(side==='out'?n.outs:n.ins).filter(function(p){return p.type==='midi'}).length:0}
   function chName(id,pid){var p=findPort(id,pid);return p?p.label:pid}
   function nopt(){var s='';for(var q=0;q<128;q++)s+='<option value="'+q+'">'+nn(q)+' · '+q+'</option>';return s}
   function inspectWire(c){
-    var h='<h3>Wire</h3><h2 style="display:flex;gap:8px;align-items:center"><span class="tag" style="color:var(--'+(c.type==='midi'?'midi':'audio')+')">'+c.type+'</span><span id="wt" style="font-size:14px"></span></h2>';
+    var h='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px"><span class="tag" style="color:var(--'+(c.type==='midi'?'midi':'audio')+')">'+(c.type==='midi'?'MIDI':'Audio')+'</span><span style="display:flex;align-items:center;gap:10px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer">Enabled<input type="checkbox" id="wen" aria-label="Wire enabled"'+(c.en?' checked':'')+'></label><button class="btn monbtn" id="wmon" title="'+(c.type==='midi'?'MIDI monitor':'Audio monitor')+' (opens in its own window)" aria-label="'+(c.type==='midi'?'MIDI monitor':'Audio monitor')+'" style="padding:3px 6px">'+MONI+'</button></span></div><h2 style="margin:0 0 6px"><span id="wt" style="font-size:14px"></span></h2>';
     h+='<p class="mono mute" id="wch" style="margin:0 0 10px"></p>';
-    h+='<div class="toggle"><span>Enabled</span><input type="checkbox" id="wen" aria-label="Wire enabled"'+(c.en?' checked':'')+'></div>';
-    h+='<button class="btn monbtn" id="wmon" style="margin-top:10px;width:100%">'+MONI+(c.type==='midi'?'MIDI monitor':'Audio monitor')+'</button><div class="mute" style="font-size:11.5px;margin-top:4px">Opens in its own window.</div>';
     if(c.type==='midi'){
       h+='<fieldset style="margin-top:10px"><legend>MIDI filters</legend>'+
-        '<div class="row"><label for="fch">MIDI channel</label><select id="fch"><option value="any">Any</option>'+[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join('')+'</select></div>'+
+        '<div class="row inl"><label for="fch">MIDI channel</label><select id="fch"><option value="any">Any</option>'+[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join('')+'</select></div>'+
         '<div class="nrange"><label for="flo">Lowest<select id="flo">'+nopt()+'</select></label><label for="fhi">Highest<select id="fhi">'+nopt()+'</select></label></div>'+
         '<div class="piano" id="piano"><span class="pdim l" id="pdl"></span><span class="pdim r" id="pdr"></span><span class="phd" id="phl" role="slider" tabindex="0" aria-label="Lowest note" aria-valuemin="0" aria-valuemax="127"></span><span class="phd" id="phh" role="slider" tabindex="0" aria-label="Highest note" aria-valuemin="0" aria-valuemax="127"></span></div>'+
         '<div class="row"><label for="ftr">Transpose <output id="ftro" class="mono"></output></label><input id="ftr" type="range" min="-24" max="24" value="0" style="width:100%;accent-color:var(--sel)"></div>'+
         '<div class="mute" style="font-size:12px;margin:6px 0">Allow MIDI events</div><div class="supp"><label><input type="checkbox" id="s-pc"> Program changes</label><label><input type="checkbox" id="s-cc"> Controllers (CC)</label><label><input type="checkbox" id="s-pb"> Pitch bend</label><label><input type="checkbox" id="s-notes"> Notes</label></div>'+
         '<button class="btn" id="freset" style="margin-top:10px">Reset filters</button></fieldset>';
     }
-    h+='<h3 style="margin-top:14px">MIDI learn</h3><table>'+lrow(c,'enable','Enable/disable')+'</table>';
+    h+='<h3 style="margin-top:14px">MIDI triggers</h3><table>'+lrow(c,'enable','Enable/disable')+'</table>';
     h+='<button class="btn danger" id="wdel" style="margin-top:12px;width:100%">Delete wire</button>';
     insp.innerHTML=h;
     document.getElementById('wt').textContent=dispName(byId(c.a))+' → '+dispName(byId(c.b));
-    document.getElementById('wch').textContent=c.type==='midi'?'MIDI port → MIDI port':(c.pa.length===1&&c.pb.length===2)?chName(c.a,c.pa[0])+' → '+c.pb.map(function(q){return chName(c.b,q)}).join(' + ')+' (mono signal sent to both)':c.pa.map(function(p,i){return chName(c.a,p)+' → '+chName(c.b,c.pb[Math.min(i,c.pb.length-1)])}).join(',  ');
+    var wchEl=document.getElementById('wch');
+    document.getElementById('wch').textContent=c.type==='midi'?(midiPorts(c.a,'out')>1||midiPorts(c.b,'in')>1?c.pa.map(function(p){return chName(c.a,p)}).join(', ')+' → '+c.pb.map(function(p){return chName(c.b,p)}).join(', '):''):(c.pa.length===1&&c.pb.length===2)?chName(c.a,c.pa[0])+' → '+c.pb.map(function(q){return chName(c.b,q)}).join(' + ')+' (mono signal sent to both)':c.pa.map(function(p,i){return chName(c.a,p)+' → '+chName(c.b,c.pb[Math.min(i,c.pb.length-1)])}).join(',  ');
+    wchEl.hidden=!wchEl.textContent;
     document.getElementById('wmon').addEventListener('click',function(){openMonitor(c.type==='midi'?'midi':'audio',c)});
     document.getElementById('wen').addEventListener('change',function(e){c.en=e.target.checked;say('Wire '+(c.en?'enabled':'disabled'));drawWires()});
     document.getElementById('wdel').addEventListener('click',function(){conns=conns.filter(function(x){return x!==c});selWire=null;say('Wire deleted');purgeMons();inspect();drawWires()});
@@ -496,7 +758,29 @@
       el.addEventListener('dblclick',function(){set(def)});
     }
     split('sp1','--sw',1,236,460,250);split('sp2','--iw',-1,200,520,270);
-    if(window.ResizeObserver)new ResizeObserver(function(){fit();drawWires()}).observe(cv);else window.addEventListener('resize',function(){fit();drawWires()});
+    // remember pane layout between runs
+    var LK='rigorous.layout',lay={};
+    try{lay=JSON.parse(localStorage.getItem(LK)||'{}')||{}}catch(e){lay={}}
+    function saveLay(){
+      lay.sw=parseFloat(app.style.getPropertyValue('--sw'))||lay.sw;lay.iw=parseFloat(app.style.getPropertyValue('--iw'))||lay.iw;
+      lay.hs=app.classList.contains('hs');lay.hi=app.classList.contains('hi');
+      try{localStorage.setItem(LK,JSON.stringify(lay))}catch(e){}
+    }
+    function applyLay(){
+      if(lay.sw)app.style.setProperty('--sw',lay.sw+'px');if(lay.iw)app.style.setProperty('--iw',lay.iw+'px');
+      app.classList.toggle('hs',!!lay.hs);app.classList.toggle('hi',!!lay.hi);
+      var ts=document.getElementById('tglSide'),ti=document.getElementById('tglInsp');
+      ts.setAttribute('aria-pressed',lay.hs?'false':'true');ti.setAttribute('aria-pressed',lay.hi?'false':'true');
+      ts.textContent=lay.hs?'▶':'◀';ti.textContent=lay.hi?'◀':'▶';
+      sbw();
+    }
+    function sbw(){app.style.setProperty('--sbw',(cv.offsetWidth-cv.clientWidth)+'px')}
+    window.addEventListener('resize',sbw);
+    applyLay();
+    function tgl(id,cls){document.getElementById(id).addEventListener('click',function(){app.classList.toggle(cls);saveLay();applyLay();fit();drawWires()})}
+    tgl('tglSide','hs');tgl('tglInsp','hi');
+    ['sp1','sp2'].forEach(function(id){document.getElementById(id).addEventListener('pointerup',saveLay);document.getElementById(id).addEventListener('keyup',saveLay);document.getElementById(id).addEventListener('dblclick',saveLay)});
+    if(window.ResizeObserver)new ResizeObserver(function(){fit();drawWires();sbw()}).observe(cv);else window.addEventListener('resize',function(){fit();drawWires()});
     fit();
   })();
 
@@ -564,9 +848,10 @@
       stage.setPointerCapture(e.pointerId);e.preventDefault();return;
     }
     var inGroup=!!nd&&multi.length>1&&multi.indexOf(nd.dataset.id)>-1;
+    if(nd){if(inGroup)multi.forEach(function(id){front(els[id])});else front(nd)}
     if(nd&&!inGroup&&(selNode!==nd.dataset.id||selWire||multi.length)){multi=[];selNode=nd.dataset.id;selWire=null;inspect();drawWires()}
-    if(hd&&inGroup){drag={group:multi.map(function(id){var m=byId(id);return {n:m,x:m.x,y:m.y}}),cx:e.clientX,cy:e.clientY};stage.setPointerCapture(e.pointerId)}
-    else if(hd){var n=byId(nd.dataset.id);drag={n:n,ox:e.clientX/zoom-n.x,oy:e.clientY/zoom-n.y};stage.setPointerCapture(e.pointerId)}
+    if(hd&&inGroup){var sr0=stage.getBoundingClientRect();drag={group:multi.map(function(id){var m=byId(id);return {n:m,x:m.x,y:m.y}}),cx:(e.clientX-sr0.left)/zoom,cy:(e.clientY-sr0.top)/zoom};stage.setPointerCapture(e.pointerId)}
+    else if(hd){var n=byId(nd.dataset.id),sr0=stage.getBoundingClientRect();drag={n:n,ox:(e.clientX-sr0.left)/zoom-n.x,oy:(e.clientY-sr0.top)/zoom-n.y};stage.setPointerCapture(e.pointerId)}
     else if(!nd&&!e.target.closest('.wchip')){
       // empty canvas: drag a box around nodes to select them (a plain click just clears the selection)
       var sr=stage.getBoundingClientRect(),bx=(e.clientX-sr.left)/zoom,by=(e.clientY-sr.top)/zoom,bel=document.createElement('div');bel.className='marq';bel.hidden=true;stage.appendChild(bel);
@@ -583,7 +868,24 @@
     function end(e){if(!pan)return;pan=null;cv.style.cursor='';if(cv.hasPointerCapture(e.pointerId))cv.releasePointerCapture(e.pointerId)}
     cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
   })();
+  // dragging a pane, a group, a wire or a selection box to the edge of the canvas scrolls it that way
+  var lastPt=null,scrollRaf=0;
+  function edgeScroll(){
+    scrollRaf=0;
+    if(!drag||!lastPt||drag.rs||(drag.box&&!drag.moved))return;
+    var cv=$('canvas'),r=cv.getBoundingClientRect(),Z=40;
+    function sp(p,lo,hi){var v=p<lo+Z?-(lo+Z-p):p>hi-Z?p-(hi-Z):0;return v?Math.sign(v)*Math.max(2,Math.round(Math.min(1,Math.abs(v)/Z)*20)):0}
+    var sx=sp(lastPt.x,r.left,r.right),sy=sp(lastPt.y,r.top,r.bottom);
+    if(!sx&&!sy)return;
+    var l0=cv.scrollLeft,t0=cv.scrollTop;cv.scrollLeft=l0+sx;cv.scrollTop=t0+sy;
+    var adx=cv.scrollLeft-l0,ady=cv.scrollTop-t0;
+    if(adx||ady){
+    }
+    scrollRaf=requestAnimationFrame(edgeScroll);
+    if(adx||ady)stage.dispatchEvent(new PointerEvent('pointermove',{clientX:lastPt.x,clientY:lastPt.y,pointerId:1,bubbles:false}));
+  }
   stage.addEventListener('pointermove',function(e){
+    if(drag){lastPt={x:e.clientX,y:e.clientY};if(!scrollRaf)scrollRaf=requestAnimationFrame(edgeScroll)}
     if(!drag){
       var tg=targetAt(e.clientX,e.clientY);paint(tg,'hot');
       if(!tg){hint.hidden=true;return}
@@ -593,7 +895,7 @@
       say2(m,'',e);return;
     }
     if(drag.group){
-      var dx=(e.clientX-drag.cx)/zoom,dy=(e.clientY-drag.cy)/zoom;
+      var sr1=stage.getBoundingClientRect(),dx=(e.clientX-sr1.left)/zoom-drag.cx,dy=(e.clientY-sr1.top)/zoom-drag.cy;
       drag.group.forEach(function(g){dx=Math.max(dx,-g.x);dy=Math.max(dy,-g.y)});
       drag.group.forEach(function(g){g.n.x=g.x+dx;g.n.y=g.y+dy;els[g.n.id].style.left=g.n.x+'px';els[g.n.id].style.top=g.n.y+'px'});
       if(window.phFit)window.phFit();drawWires();return;
@@ -618,7 +920,7 @@
       say2(j?j.msg:(tmp.ps.length===2?'Stereo pair ':'Port ')+lab(tmp.from,tmp.ps),j?(j.ok?'ok':'bad'):'',e);
       drawWires();return;
     }
-    drag.n.x=Math.max(0,e.clientX/zoom-drag.ox);drag.n.y=Math.max(0,e.clientY/zoom-drag.oy);
+    var sr3=stage.getBoundingClientRect();drag.n.x=Math.max(0,(e.clientX-sr3.left)/zoom-drag.ox);drag.n.y=Math.max(0,(e.clientY-sr3.top)/zoom-drag.oy);
     els[drag.n.id].style.left=drag.n.x+'px';els[drag.n.id].style.top=drag.n.y+'px';if(window.phFit)window.phFit();drawWires();
   });
   stage.addEventListener('pointerleave',function(){if(!drag){paint(null);hint.hidden=true}});
@@ -677,7 +979,15 @@
   // ---------- wire monitors: separate windows fed by the engine ----------
   var MONI='<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>';
   var mons=[],monZ=60,monN=0,monRun=false;
-  function monTitle(m){var a=byId(m.c.a),b=byId(m.c.b);return (m.kind==='midi'?'MIDI monitor':'Audio monitor')+' — '+(a?dispName(a):'?')+' → '+(b?dispName(b):'?')}
+  // A device node (audio in / main out) is monitored as a pseudo wire: id -1 or -2, one lane per channel (up to 16).
+  var devMons={};
+  function devPorts(n){return (n.id==='ain'?n.outs:n.ins).slice(0,16).map(function(p){return p.id})}
+  var devMidiId=-100;  // MIDI device monitors get their own ids (-1 and -2 are the audio devices)
+  function devMon(n){
+    if(n.id.indexOf('midi')===0){var c=devMons[n.id]||(devMons[n.id]={dev:true,type:'midi',en:true,id:devMidiId--,a:n.id,b:n.id,pa:[],ref:n.eid});return c}
+    var c=devMons[n.id]||(devMons[n.id]={dev:true,type:'audio',en:true,id:n.id==='ain'?-1:-2,a:n.id,b:n.id});c.pa=devPorts(n);return c}
+  function monGone(m){if(!m.c.dev)return conns.indexOf(m.c)<0;var n=byId(m.c.a);return !n||(m.kind==='audio'&&devPorts(n).length!==m.lanes)}
+  function monTitle(m){if(m.c.dev){var d=byId(m.c.a);return (m.kind==='midi'?'MIDI monitor':'Audio monitor')+' — '+(d?dispName(d):'?')}var a=byId(m.c.a),b=byId(m.c.b);return (m.kind==='midi'?'MIDI monitor':'Audio monitor')+' — '+(a?dispName(a):'?')+' → '+(b?dispName(b):'?')}
   function closeMon(m){m.el.remove();mons=mons.filter(function(x){return x!==m});api.call('monitor.stop',{wire:m.c.id,kind:m.kind}).catch(function(){})}
   function openMonitor(kind,c){
     var ex=mons.filter(function(m){return m.c===c&&m.kind===kind})[0];
@@ -685,14 +995,14 @@
     var el=document.createElement('div'),m={kind:kind,c:c,el:el,paused:false,t0:performance.now(),count:0,title:''};
     el.className='mwin';el.setAttribute('role','dialog');
     el.style.left=Math.min(Math.max(8,innerWidth-620),120+(monN%5)*30)+'px';el.style.top=(90+(monN%5)*30)+'px';monN++;
-    el.style.width=(kind==='midi'?420:580)+'px';el.style.height=(kind==='midi'?330:270)+'px';el.style.zIndex=++monZ;
+    el.style.width=(kind==='midi'?420:580)+'px';el.style.height=(kind==='midi'?330:Math.min(560,270+Math.max(0,c.pa.length-2)*44))+'px';el.style.zIndex=++monZ;
     el.innerHTML='<div class="title"><span class="mt"></span><button class="mx" aria-label="Close window" title="Close">×</button></div>'+
       (kind==='midi'?'<div class="mbar"><button class="btn mp">Pause</button><button class="btn mc">Clear</button><span class="mst mono"></span></div><div class="mhead mono"><span>Time</span><span>Event</span><span>Ch</span><span>Data</span></div><div class="mlog mono" tabindex="0"></div>'
-        :'<div class="mbar"><span class="mono mute" style="font-size:11.5px">Last 10 seconds</span><span class="mst mono"></span></div><div class="mcv"><canvas></canvas></div>');
+        :'<div class="mbar"><span class="mono mute" style="font-size:11.5px">Last 10 seconds</span><span class="mst mono"></span></div><div class="mbody"><div class="mcv"><canvas></canvas></div><div class="mmeter"><canvas></canvas></div></div>');
     document.body.appendChild(el);mons.push(m);
-    m.st=el.querySelector('.mst');m.log=el.querySelector('.mlog');m.cv=el.querySelector('canvas');
+    m.st=el.querySelector('.mst');m.log=el.querySelector('.mlog');m.cv=el.querySelector('canvas');m.mcv=el.querySelector('.mmeter canvas');
     m.lanes=1;
-    if(kind==='audio'){m.N=1000;m.lanes=c.pa.length===2?2:1;m.mn=[];m.mx=[];for(var i=0;i<m.lanes;i++){m.mn.push(new Float32Array(m.N));m.mx.push(new Float32Array(m.N))}m.head=0}
+    if(kind==='audio'){m.N=1000;m.lanes=c.dev?c.pa.length:c.pa.length===2?2:1;m.mn=[];m.mx=[];for(var i=0;i<m.lanes;i++){m.mn.push(new Float32Array(m.N));m.mx.push(new Float32Array(m.N))}m.head=0;m.lv=[];m.pk=[];m.pkT=[];m.lt=performance.now();for(var j=0;j<m.lanes;j++){m.lv.push(-90);m.pk.push(-90);m.pkT.push(0)}el.querySelector('.mmeter').style.width=(m.lanes>4?170:40+m.lanes*22)+'px'}
     el.querySelector('.mx').addEventListener('click',function(){closeMon(m)});
     el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
     var mp=el.querySelector('.mp');if(mp){mp.addEventListener('click',function(){m.paused=!m.paused;mp.textContent=m.paused?'Resume':'Pause'});el.querySelector('.mc').addEventListener('click',function(){m.log.innerHTML='';m.count=0})}
@@ -701,18 +1011,61 @@
       function mv(ev){el.style.left=Math.max(0,Math.min(innerWidth-80,l0+ev.clientX-x0))+'px';el.style.top=Math.max(0,Math.min(innerHeight-40,t0+ev.clientY-y0))+'px'}
       function up(){tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up)}
       tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);e.preventDefault()});
-    api.call('monitor.start',{wire:c.id,kind:kind,lanes:m.lanes}).catch(function(e){say(e.message)});
+    api.call('monitor.start',{wire:c.id,kind:kind,lanes:m.lanes,ref:c.dev&&kind==='midi'?c.ref:undefined}).catch(function(e){say(e.message)});
     say((kind==='midi'?'MIDI':'Audio')+' monitor opened in a new window');
     if(!monRun){monRun=true;requestAnimationFrame(monLoop)}
   }
-  function purgeMons(){mons.slice().forEach(function(m){if(conns.indexOf(m.c)<0)closeMon(m)})}
+  // ---------- Performance: CPU and memory of the interface, the audio engine and each plugin ----------
+  // CPU is a percentage of one core. A plugin runs inside the audio engine, so its memory is part of the engine's: only its processing time can be told apart.
+  var perfWin=null;
+  function fmtMB(b){return b>=1073741824?(b/1073741824).toFixed(2)+' GB':Math.round(b/1048576)+' MB'}
+  function bar(p){return '<span class="pbar"><i style="width:'+Math.max(0,Math.min(100,p))+'%"></i></span>'}
+  function openPerf(){
+    if(perfWin){perfWin.el.style.zIndex=++monZ;return}
+    var el=document.createElement('div');el.className='mwin perf';el.setAttribute('role','dialog');el.setAttribute('aria-label','Performance');
+    el.style.left=Math.max(8,innerWidth-560)+'px';el.style.top='90px';el.style.width='520px';el.style.height='480px';el.style.zIndex=++monZ;
+    el.innerHTML='<div class="title"><span class="mt">Performance</span><button class="mx" aria-label="Close window" title="Close">×</button></div><div class="pbody" aria-live="off"><p class="mute" style="margin:0">Measuring...</p></div>';
+    document.body.appendChild(el);
+    var w=perfWin={el:el,timer:0,gone:false};
+    function close(){w.gone=true;clearInterval(w.timer);el.remove();perfWin=null}
+    el.querySelector('.mx').addEventListener('click',close);
+    el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
+    var tb=el.querySelector('.title');
+    tb.addEventListener('pointerdown',function(e){if(e.target.closest('.mx'))return;var x0=e.clientX,y0=e.clientY,l0=el.offsetLeft,t0=el.offsetTop;if(tb.setPointerCapture)tb.setPointerCapture(e.pointerId);
+      function mv(ev){el.style.left=Math.max(0,Math.min(innerWidth-80,l0+ev.clientX-x0))+'px';el.style.top=Math.max(0,Math.min(innerHeight-40,t0+ev.clientY-y0))+'px'}
+      function up(){tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up)}
+      tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);e.preventDefault()});
+    function tick(){
+      Promise.all([api.call('perf.get'),window.host.metrics?window.host.metrics():Promise.resolve([])]).then(function(r){
+        if(w.gone)return;
+        var e=r[0],ui=r[1]||[],uiCpu=0,uiRam=0,named={Browser:'Main process',Tab:'Window',GPU:'Graphics',Utility:'Helper'},rows=[];
+        ui.forEach(function(p){uiCpu+=p.cpu;uiRam+=p.ram});
+        var tot={cpu:uiCpu+e.cpu,ram:uiRam+e.ram};
+        function row(name,cpu,ram,sub){return '<tr'+(sub?' class="sub"':'')+'><td>'+escapeHtml(name)+'</td><td class="num">'+cpu.toFixed(1)+'%</td><td>'+bar(cpu)+'</td><td class="num">'+(ram===null?'':fmtMB(ram))+'</td></tr>'}
+        var h='<table class="ptab"><thead><tr><th>Process</th><th colspan="2">CPU (one core = 100%)</th><th>Memory</th></tr></thead><tbody>';
+        h+=row('Rigorous in total',tot.cpu,tot.ram);
+        h+=row('Interface',uiCpu,uiRam);
+        ui.slice().sort(function(a,b){return b.cpu-a.cpu}).forEach(function(p){h+=row((named[p.type]||p.type)+(p.name&&p.name!==p.type?' — '+p.name:''),p.cpu,p.ram,true)});
+        h+=row('Audio engine (with its plugins)',e.cpu,e.ram);
+        h+='</tbody></table>';
+        h+='<h3 style="margin:14px 0 4px;font-size:13px">Audio processing load</h3><div class="pload">'+bar(e.audio)+'<span class="mono">'+e.audio.toFixed(1)+'% of real time</span></div><p class="mute" style="font-size:11.5px;margin:2px 0 10px">How much of the time available the audio callback spends working. Near 100% means crackles and dropouts. '+(e.cores||1)+' CPU threads available.</p>';
+        var ps=(e.nodes||[]).map(function(x){var n=byEid(x.nodeId);return n&&!n.io?{name:dispName(n),cpu:x.cpu,off:!n.power||n.bypass&&n.bypId===undefined}:null}).filter(Boolean).sort(function(a,b){return b.cpu-a.cpu});
+        h+='<table class="ptab"><thead><tr><th>Plugin</th><th colspan="2">Processing (one core = 100%)</th><th></th></tr></thead><tbody>'+(ps.length?ps.map(function(p){return '<tr><td>'+escapeHtml(p.name)+(p.off?' <span class="mute">(off)</span>':'')+'</td><td class="num">'+p.cpu.toFixed(1)+'%</td><td>'+bar(p.cpu)+'</td><td></td></tr>'}).join(''):'<tr><td class="mute" colspan="4">No plugins loaded.</td></tr>')+'</tbody></table>';
+        h+='<p class="mute" style="font-size:11.5px;margin:10px 0 0">Plugins run inside the audio engine, so their memory cannot be separated from the engine\'s. Their processing time can. Time a plugin spends drawing its own window is not included.</p>';
+        w.el.querySelector('.pbody').innerHTML=h;
+      }).catch(function(err){if(!w.gone)w.el.querySelector('.pbody').textContent='Could not read the performance data: '+(err&&err.message||err)});
+    }
+    tick();w.timer=setInterval(tick,1000);
+    say('Performance window opened');
+  }
+  function purgeMons(){mons.slice().forEach(function(m){if(monGone(m))closeMon(m)})}
   function monLoop(){
     mons.slice().forEach(function(m){
-      if(conns.indexOf(m.c)<0){closeMon(m);return}
+      if(monGone(m)){closeMon(m);return}
       var t=monTitle(m);if(t!==m.title){m.title=t;m.el.querySelector('.mt').textContent=t;m.el.setAttribute('aria-label',t)}
-      var off=isOff(m.c);
+      var off=!m.c.dev&&isOff(m.c);
       if(m.kind==='midi')m.st.textContent=off?'Wire disabled: no events':(m.paused?'Paused':'Streaming')+' · '+m.count+' events';
-      else{m.st.textContent=off?'Wire disabled: silence':(m.lanes===2?'Stereo':'Mono');drawAudio(m,off)}
+      else{m.st.textContent=off?'Wire disabled: silence':m.c.dev?m.lanes+(m.lanes===1?' channel':' channels'):(m.lanes===2?'Stereo':'Mono');drawAudio(m,off)}
     });
     if(mons.length)requestAnimationFrame(monLoop);else monRun=false;
   }
@@ -757,13 +1110,69 @@
     for(var L=0;L<m.lanes;L++){
       var y0=top+L*lh,mid=y0+lh/2,amp=lh/2-4;
       ctx.strokeStyle='#232832';ctx.beginPath();ctx.moveTo(left,Math.round(mid)+.5);ctx.lineTo(left+pw,Math.round(mid)+.5);ctx.stroke();
-      ctx.fillStyle='#8d95a3';ctx.textAlign='right';ctx.fillText(m.lanes===2?chName(m.c.a,m.c.pa[L]):'Mono',left-6,mid);
+      ctx.fillStyle='#8d95a3';ctx.textAlign='right';ctx.fillText(m.lanes===2||m.c.dev?chName(m.c.a,m.c.pa[L]):'Mono',left-6,mid);
       ctx.fillStyle='#f0a73a';
       for(var x=0;x<pw;x++){var a=Math.floor(x/pw*m.N),b=Math.max(a+1,Math.floor((x+1)/pw*m.N)),lo=0,hi=0;
         for(var q=a;q<b;q++){var ix=(m.head+q)%m.N;if(m.mx[L][ix]>hi)hi=m.mx[L][ix];if(m.mn[L][ix]<lo)lo=m.mn[L][ix]}
         var yh=mid-Math.min(1,hi)*amp,yl=mid-Math.max(-1,lo)*amp;ctx.fillRect(left+x,yh,1,Math.max(1,yl-yh))}
     }
     if(off){ctx.fillStyle='#e7e9eec0';ctx.textAlign='center';ctx.font='12px sans-serif';ctx.fillText('Wire disabled',left+pw/2,top+(h-ax-top)/2-16)}
+    drawMeter(m,off);
+  }
+  // Level meter: one bar per channel, from -infinity to +6 dB. The scale is linear in dB from -60 dB; anything lower sits at the -infinity end.
+  // Up to 4 channels: vertical bars in a column at the right of the window. More than that: a horizontal bar at the end of each channel's lane.
+  var MDB_LO=-60,MDB_HI=6;
+  function meterLevels(m,off){
+    var now=performance.now(),dt=Math.min(0.2,(now-m.lt)/1000);m.lt=now;
+    for(var L=0;L<m.lanes;L++){
+      var pkv=0;
+      for(var k=1;k<=6;k++){var ix=(m.head-k+m.N)%m.N;pkv=Math.max(pkv,Math.abs(m.mx[L][ix]),Math.abs(m.mn[L][ix]))}
+      var db=off||pkv<=0?-90:20*Math.log10(pkv);
+      m.lv[L]=db>m.lv[L]?db:Math.max(db,m.lv[L]-40*dt);                // quick to rise, falls about 40 dB per second
+      if(db>=m.pk[L]){m.pk[L]=db;m.pkT[L]=now}else if(now-m.pkT[L]>1500)m.pk[L]=Math.max(db,m.pk[L]-20*dt);  // peak line held for 1.5 s
+    }
+  }
+  function meterGradient(ctx,x0,y0,x1,y1){
+    var gr=ctx.createLinearGradient(x0,y0,x1,y1);
+    function stop(db,c){gr.addColorStop((db-MDB_LO)/(MDB_HI-MDB_LO),c)}
+    stop(MDB_LO,'#1f9d55');stop(-18,'#34c759');stop(-9,'#d6e03a');stop(-3,'#f0a73a');stop(0,'#ef4a42');stop(MDB_HI,'#ff3b30');  // green, yellow from about -12, orange near -3, red above 0 dB
+    return gr;
+  }
+  function drawMeter(m,off){
+    var cv=m.mcv,ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return;
+    var dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+    if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+    meterLevels(m,off);
+    var ax=18,top=4,ph=h-ax-top;
+    var ticks=[[MDB_HI,'+6'],[0,'0'],[-6,'-6'],[-12,'-12'],[-24,'-24'],[-36,'-36'],[-48,'-48'],[MDB_LO,'-∞']];
+    ctx.font='10px monospace';ctx.textBaseline='middle';
+    function frac(db){return (Math.max(MDB_LO,Math.min(MDB_HI,db))-MDB_LO)/(MDB_HI-MDB_LO)}
+    if(m.lanes>4){
+      // horizontal: the bar sits in the middle of its channel's lane (same rows as the waveform), scale along the bottom
+      var x0=8,bw=w-x0-10,lh=ph/m.lanes,th=Math.max(3,Math.min(14,lh-4));
+      var sel=[[MDB_HI,'+6'],[0,''],[-12,'-12'],[-24,'-24'],[-48,'-48'],[MDB_LO,'-∞']];
+      sel.forEach(function(t,i){var x=Math.round(x0+bw*frac(t[0]))+.5;ctx.strokeStyle='#2b303a';ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();
+        ctx.fillStyle='#8d95a3';ctx.textAlign=i===0?'right':i===sel.length-1?'left':'center';ctx.fillText(t[1],x,h-ax/2)});
+      var gr=meterGradient(ctx,x0,0,x0+bw,0);
+      for(var L=0;L<m.lanes;L++){
+        var y=top+L*lh+(lh-th)/2;
+        ctx.fillStyle='#161a20';ctx.fillRect(x0,y,bw,th);
+        ctx.fillStyle=gr;ctx.fillRect(x0,y,bw*frac(m.lv[L]),th);
+        if(m.pk[L]>MDB_LO){ctx.fillStyle='#e7e9ee';ctx.fillRect(Math.round(x0+bw*frac(m.pk[L]))-1,y,2,th)}
+      }
+      return;
+    }
+    var scaleW=34,bwv=14,gap=8;
+    ticks.forEach(function(t){var y=Math.round(top+ph*(1-frac(t[0])))+.5;ctx.fillStyle='#8d95a3';ctx.textAlign='right';ctx.fillText(t[1],scaleW-6,y);ctx.strokeStyle='#2b303a';ctx.beginPath();ctx.moveTo(scaleW-3,y);ctx.lineTo(w,y);ctx.stroke()});
+    var gv=meterGradient(ctx,0,top+ph,0,top);
+    for(var V=0;V<m.lanes;V++){
+      var x=scaleW+gap+V*(bwv+gap/2),yv=top+ph*(1-frac(m.lv[V]));
+      ctx.fillStyle='#161a20';ctx.fillRect(x,top,bwv,ph);
+      ctx.fillStyle=gv;ctx.fillRect(x,yv,bwv,top+ph-yv);
+      if(m.pk[V]>MDB_LO){ctx.fillStyle='#e7e9ee';ctx.fillRect(x,Math.round(top+ph*(1-frac(m.pk[V]))),bwv,2)}
+      ctx.fillStyle='#8d95a3';ctx.textAlign='center';ctx.fillText(String(V+1),x+bwv/2,h-ax/2);
+    }
   }
 
   // ---------- dialogs ----------
@@ -856,13 +1265,15 @@
     var t=engineInfo.platform==='windows'?'ASIO gives the lowest latency (choose your audio interface ASIO driver) but the driver is used by one program at a time. WASAPI shares the device with other programs and has more delay; use a larger buffer if you hear crackles. With ASIO the driver may change the buffer size: the toolbar shows the size in use.'
       :engineInfo.platform==='macos'?'CoreAudio shares your audio devices with other programs. A smaller buffer means less delay but a greater chance of crackles.'
       :'Pulse (PulseAudio and PipeWire) shares the sound card with other programs. ALSA talks to the hardware directly and only works if nothing else is using the device. JACK (listed while a JACK server is running) uses the sample rate and buffer size of the JACK server. A smaller buffer means less delay but a greater chance of crackles.';
-    return '<p class="mute" style="font-size:11.5px">'+t+'</p>';
+    return t;
   }
   function openSettings(){
     Promise.all([api.call('audio.devices'),api.call('midi.inputs'),api.call('midi.outputs')]).then(function(r){
       var apis=r[0],midi=r[1],midiO=r[2],cur=Object.assign({},settings.audio||{});
+      audioDevs=apis;AVAIL_IN=midi.map(function(m){return m.name});AVAIL_OUT=midiO.map(function(m){return m.name});
+      midi=union(AVAIL_IN,ENAB_IN,[]).map(function(n){return {name:n,gone:AVAIL_IN.indexOf(n)<0}});midiO=union(AVAIL_OUT,ENAB_OUT,[]).map(function(n){return {name:n,gone:AVAIL_OUT.indexOf(n)<0}});
       if(audioState.running){cur.api=audioState.api;cur.device=audioState.device;cur.sampleRate=audioState.sampleRate;cur.bufferSize=audioState.bufferSize}
-      var d=dialog('Audio and MIDI settings',560,'<h3>Audio</h3><div class="row"><label for="sapi">Driver</label><select id="sapi"></select></div><div class="row"><label for="sdev">Device</label><select id="sdev"></select></div><div class="row"><label for="ssr">Sample rate</label><select id="ssr"></select></div><div class="row"><label for="sbuf">Buffer size</label><select id="sbuf"></select></div><div class="row"><label>Input</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="suse"> Use this device\'s inputs</label></div><p class="mute mono" id="slat" style="font-size:11.5px"></p>'+driverNote()+'<h3 style="margin-top:14px">MIDI inputs</h3><div id="smidi"></div><h3 style="margin-top:14px">MIDI outputs</h3><div id="smidio"></div><p class="mute" style="font-size:11.5px">Each enabled device appears as a node on the canvas.</p><p class="status-warn" id="serr" style="min-height:18px"></p>',
+      var d=dialog('Audio and MIDI settings',560,'<h3>Audio</h3><div class="row"><label for="sapi">Driver</label><div style="display:flex;gap:8px;align-items:center"><select id="sapi" style="flex:1"></select><span class="info" role="img" tabindex="0" title="'+escapeHtml(driverNote())+'" aria-label="'+escapeHtml(driverNote())+'">i</span></div></div><div class="row"><label for="sdev">Device</label><select id="sdev"></select></div><div class="row"><label for="ssr">Sample rate</label><select id="ssr"></select></div><div class="row"><label for="sbuf">Buffer size</label><select id="sbuf"></select></div><div class="row"><label>Input</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="suse"> Use this device\'s inputs</label></div><p class="mute mono" id="slat" style="font-size:11.5px"></p><h3 style="margin-top:14px">MIDI inputs</h3><div id="smidi"></div><h3 style="margin-top:14px">MIDI outputs</h3><div id="smidio"></div><p class="mute" style="font-size:11.5px">Every device has a node on the canvas; devices that are not enabled are greyed out.</p><p class="status-warn" id="serr" style="min-height:18px"></p>',
         [{label:'Close'},{label:'Apply',primary:true,id:'apply',action:function(dd){apply(dd)}}]);
       var sapi=$('sapi'),sdev=$('sdev'),ssr=$('ssr'),sbuf=$('sbuf'),suse=$('suse');
       apis.forEach(function(a){var o=document.createElement('option');o.value=a.api;o.textContent=a.name;sapi.appendChild(o)});
@@ -890,8 +1301,8 @@
       sapi.addEventListener('change',function(){cur=Object.assign({},cur,{device:''});fillDev()});
       sdev.addEventListener('change',fillRates);ssr.addEventListener('change',lat);sbuf.addEventListener('change',lat);
       fillDev();
-      $('smidi').innerHTML=midi.length?midi.map(function(m,i){return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-mi="'+i+'"'+(DEVS.indexOf(m.name)>-1?' checked':'')+'> '+escapeHtml(m.name)+'</label>'}).join(''):'<p class="mute" style="font-size:12px">No MIDI input devices found.</p>';
-      $('smidio').innerHTML=midiO.length?midiO.map(function(m,i){return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-mo="'+i+'"'+(DEVS_OUT.indexOf(m.name)>-1?' checked':'')+'> '+escapeHtml(m.name)+'</label>'}).join(''):'<p class="mute" style="font-size:12px">No MIDI output devices found.</p>';
+      $('smidi').innerHTML=midi.length?midi.map(function(m,i){return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-mi="'+i+'"'+(ENAB_IN.indexOf(m.name)>-1?' checked':'')+'> '+escapeHtml(devLabel(m.name,midi.map(function(q){return q.name})))+(m.gone?' <span class="mute">(not connected)</span>':'')+'</label>'}).join(''):'<p class="mute" style="font-size:12px">No MIDI input devices found.</p>';
+      $('smidio').innerHTML=midiO.length?midiO.map(function(m,i){return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-mo="'+i+'"'+(ENAB_OUT.indexOf(m.name)>-1?' checked':'')+'> '+escapeHtml(devLabel(m.name,midiO.map(function(q){return q.name})))+(m.gone?' <span class="mute">(not connected)</span>':'')+'</label>'}).join(''):'<p class="mute" style="font-size:12px">No MIDI output devices found.</p>';
       function apply(dd){
         $('serr').textContent='';
         var cfg={api:sapi.value,device:sdev.value,sampleRate:+ssr.value,bufferSize:+sbuf.value,useInput:suse.checked};
@@ -901,11 +1312,49 @@
       }
     });
   }
+  // names = every device the user wants on; only those plugged in now are opened, the rest are remembered and open when they come back
   function setMidiOut(names){
-    return api.call('midi.setOutputs',{names:names}).then(function(){DEVS_OUT=names;settings.midiOutputs=names;saveSettings();ensureIo()});
+    ENAB_OUT=names.slice();var open=names.filter(function(n){return AVAIL_OUT.indexOf(n)>-1});
+    return api.call('midi.setOutputs',{names:open}).then(function(){DEVS_OUT=open;settings.midiOutputs=ENAB_OUT;saveSettings();ensureIo()});
   }
   function setMidi(names){
-    return api.call('midi.setInputs',{names:names}).then(function(){DEVS=names;settings.midiInputs=names;saveSettings();ensureIo();pushBindings()});
+    ENAB_IN=names.slice();var open=names.filter(function(n){return AVAIL_IN.indexOf(n)>-1});
+    return api.call('midi.setInputs',{names:open}).then(function(){DEVS=open;settings.midiInputs=ENAB_IN;saveSettings();ensureIo();pushBindings()});
+  }
+  // which devices are plugged in now; a device the user switched on that has come back is opened again
+  function refreshDevices(){
+    return Promise.all([api.call('midi.inputs'),api.call('midi.outputs'),api.call('audio.devices')]).then(function(r){
+      var oldI=AVAIL_IN.join('|'),oldO=AVAIL_OUT.join('|');
+      AVAIL_IN=r[0].map(function(a){return a.name});AVAIL_OUT=r[1].map(function(a){return a.name});audioDevs=r[2];
+      var p=Promise.resolve();
+      if(ENAB_IN.some(function(n){return AVAIL_IN.indexOf(n)>-1&&DEVS.indexOf(n)<0})||DEVS.some(function(n){return AVAIL_IN.indexOf(n)<0}))p=p.then(function(){return setMidi(ENAB_IN)});
+      if(ENAB_OUT.some(function(n){return AVAIL_OUT.indexOf(n)>-1&&DEVS_OUT.indexOf(n)<0})||DEVS_OUT.some(function(n){return AVAIL_OUT.indexOf(n)<0}))p=p.then(function(){return setMidiOut(ENAB_OUT)});
+      return p.then(function(){if(oldI!==AVAIL_IN.join('|')||oldO!==AVAIL_OUT.join('|'))ensureIo()});
+    }).catch(function(){});
+  }
+  var lastDevCheck=0;
+  window.addEventListener('focus',function(){if(Date.now()-lastDevCheck>2000&&!project.loading){lastDevCheck=Date.now();refreshDevices()}});
+  // the Power button on a device pane
+  function toggleDevice(n){
+    var id=n.id,list;
+    if(id.indexOf('midi:')===0||id.indexOf('midiout:')===0){
+      var out=id.indexOf('midiout:')===0,name=id.slice(out?8:5),cur=(out?ENAB_OUT:ENAB_IN).slice(),i=cur.indexOf(name);
+      if(i>-1)cur.splice(i,1);else cur.push(name);
+      (out?EXTRA_OUT:EXTRA_IN).indexOf(name)<0&&(out?EXTRA_OUT:EXTRA_IN).push(name);  // keep the pane (and its wires) while it is off
+      markDirty();
+      (out?setMidiOut(cur):setMidi(cur)).then(function(){say(devLabel(name,out?AVAIL_OUT:AVAIL_IN)+(i>-1?' turned off':(out?AVAIL_OUT:AVAIL_IN).indexOf(name)>-1?' turned on':' will turn on when it is plugged in'))}).catch(function(e){say(e.message)});
+      return;
+    }
+    var cfg=Object.assign({sampleRate:48000,bufferSize:512,useInput:true},settings.audio||{});
+    if(id==='aout'){
+      if(audioState.running){
+        api.call('audio.stop').then(function(st){audioState=st;updateAudioPill();ensureIo();markDirty();say('Audio stopped')}).catch(function(e){say(e.message)});
+      }else applyAudio(cfg).then(function(){say('Audio started')}).catch(function(e){say('Audio could not start: '+e.message)});
+      return;
+    }
+    // the audio input: on or off for the device in use (this restarts audio)
+    cfg.useInput=!(audioState.running&&audioState.inputs>0);
+    applyAudio(cfg).then(function(){markDirty();say('Audio input '+(cfg.useInput?'turned on':'turned off'))}).catch(function(e){say('Audio could not start: '+e.message)});
   }
 
   // ---------- device nodes (audio in/out, MIDI inputs) ----------
@@ -914,21 +1363,44 @@
     if(!want){if(n)removeNodeUi(n);return}
     var o=make();
     if(!n){o.id=id;newNode(o);return}
+    var changed=false;
     if(n.ins.length!==o.ins.length||n.outs.length!==o.outs.length){
-      n.ins=o.ins;n.outs=o.outs;n.t=o.t;
+      n.ins=o.ins;n.outs=o.outs;
       conns=conns.filter(function(c){return (c.a!==id||c.pa.every(function(p){return n.outs.some(function(q){return q.id===p})}))&&(c.b!==id||c.pb.every(function(p){return n.ins.some(function(q){return q.id===p})}))});
-      renderNode(n);
+      changed=true;
     }
+    if(n.t!==o.t||!!n.power!==!!o.power||n.dn!==o.dn){n.t=o.t;n.power=o.power!==false;n.dn=o.dn;changed=true}
+    if(changed)renderNode(n);
+  }
+  // Windows adds the port number to a MIDI device's name ("Oxygen 25 3"). It is only shown when two devices in the list would otherwise look the same.
+  function devLabel(name,list){
+    if(!/Windows/i.test(navigator.userAgent))return name;
+    var short=name.replace(/\s+\d+$/,'');
+    if(short===name||!short)return name;
+    return (list||[]).filter(function(x){return x.replace(/\s+\d+$/,'')===short}).length>1?name:short;
   }
   function ioNames(prefix,count){var l=[];for(var i=1;i<=count;i++)l.push(prefix+i);return l}
+  function union(a,b,c){var l=a.slice();b.concat(c).forEach(function(n){if(l.indexOf(n)<0)l.push(n)});return l}
+  // the channels of the audio device in use, from the device list (so the panes show even while audio is stopped or the input is off)
+  function audioInfo(){
+    var c=settings.audio||{},a=audioDevs.filter(function(x){return x.api===c.api})[0],d=a&&a.devices.filter(function(x){return x.name===c.device})[0];
+    return {inputs:d?d.inputs:0,outputs:d?d.outputs:0};
+  }
   function ensureIo(){
-    var before=nodes.length;
-    setIo('ain',audioState.running&&audioState.inputs>0,function(){return {eid:'audio-in',t:'Audio input',io:1,x:30,y:40,ins:[],outs:ch('o',ioNames('In ',audioState.inputs),'audio')}});
-    setIo('aout',audioState.running,function(){return {eid:'audio-out',t:'Main out',io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:60,ins:ch('i',ioNames('Out ',audioState.outputs),'audio'),outs:[]}});
-    DEVS.forEach(function(name,i){setIo('midi:'+name,true,function(){return {eid:'midi:'+name,t:'MIDI: '+name,io:1,x:30,y:260+i*90,ins:[],outs:[{id:'m0',label:'MIDI',type:'midi',on:true}]}})});
-    nodes.filter(function(n){return n.id.indexOf('midi:')===0&&DEVS.indexOf(n.id.slice(5))<0}).forEach(removeNodeUi);
-    DEVS_OUT.forEach(function(name,i){setIo('midiout:'+name,true,function(){return {eid:'midiout:'+name,t:'MIDI out: '+name,io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:260+i*90,ins:[{id:'m0',label:'MIDI',type:'midi',on:true}],outs:[]}})});
-    nodes.filter(function(n){return n.id.indexOf('midiout:')===0&&DEVS_OUT.indexOf(n.id.slice(8))<0}).forEach(removeNodeUi);
+    var before=nodes.length,ai=audioInfo(),ain=byId('ain'),aout=byId('aout'),run=!!audioState.running;
+    var nIn=run&&audioState.inputs>0?audioState.inputs:(ain?ain.outs.length:ai.inputs);
+    var nOut=run?audioState.outputs:(aout?aout.ins.length:(ai.outputs||(settings.audio?2:0)));
+    var useIn=run&&audioState.inputs>0;
+    setIo('ain',nIn>0,function(){return {eid:'audio-in',t:'Audio input',io:1,x:30,y:40,power:useIn,dn:useIn?'':(run?'Off':'Audio stopped'),ins:[],outs:ch('o',ioNames('In ',nIn),'audio')}});
+    setIo('aout',nOut>0,function(){return {eid:'audio-out',t:'Main out',io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:60,power:run,dn:run?'':'Audio stopped',ins:ch('i',ioNames('Out ',nOut),'audio'),outs:[]}});
+    var inN=union(AVAIL_IN,ENAB_IN,EXTRA_IN),outN=union(AVAIL_OUT,ENAB_OUT,EXTRA_OUT);
+    function st(name,enab,avail,open){return !avail?'Not connected':!enab?'Off':open?'':'Off'}
+    inN.forEach(function(name,i){var avail=AVAIL_IN.indexOf(name)>-1,on=avail&&ENAB_IN.indexOf(name)>-1&&DEVS.indexOf(name)>-1;
+      setIo('midi:'+name,true,function(){return {eid:'midi:'+name,t:'MIDI: '+devLabel(name,inN),io:1,x:30,y:260+i*90,power:on,dn:st(name,ENAB_IN.indexOf(name)>-1,avail,on),ins:[],outs:[{id:'m0',label:'MIDI',type:'midi',on:true}]}})});
+    nodes.filter(function(n){return n.id.indexOf('midi:')===0&&inN.indexOf(n.id.slice(5))<0}).forEach(removeNodeUi);
+    outN.forEach(function(name,i){var avail=AVAIL_OUT.indexOf(name)>-1,on=avail&&ENAB_OUT.indexOf(name)>-1&&DEVS_OUT.indexOf(name)>-1;
+      setIo('midiout:'+name,true,function(){return {eid:'midiout:'+name,t:'MIDI out: '+devLabel(name,outN),io:1,x:Math.max(700,Math.round($('canvas').clientWidth/zoom-230)),y:260+i*90,power:on,dn:st(name,ENAB_OUT.indexOf(name)>-1,avail,on),ins:[{id:'m0',label:'MIDI',type:'midi',on:true}],outs:[]}})});
+    nodes.filter(function(n){return n.id.indexOf('midiout:')===0&&outN.indexOf(n.id.slice(8))<0}).forEach(removeNodeUi);
     if(nodes.length!==before){selWire=selWire&&wireById(selWire)?selWire:null}
     drawWires();
   }
@@ -1009,7 +1481,7 @@
 
   // ---------- project files ----------
   function plain(o){return JSON.parse(JSON.stringify(o,function(k,v){return k==='_prev'?undefined:v}))}
-  function cleanLearn(l){var o={};Object.keys(l||{}).forEach(function(k){if(l[k]&&!l[k].w)o[k]=l[k]});return o}
+  function cleanLearn(l){return normL(l)}
   function serialize(){
     var jobs=nodes.map(function(n){
       var o={id:n.id,kind:n.io?(n.id==='ain'?'audio-in':n.id==='aout'?'audio-out':n.id.indexOf('midiout:')===0?'midi-out':'midi-in'):'plugin',x:n.x,y:n.y,learn:cleanLearn(n.learn)};
@@ -1021,7 +1493,7 @@
     return Promise.all(jobs).then(function(ns){
       var cs=$('canvas');
       return plain({format:'rigorous-project',version:1,
-        engine:{audio:settings.audio||null,midiInputs:DEVS,midiOutputs:DEVS_OUT},tempo:T.bpm,
+        engine:{audio:settings.audio||null,midiInputs:ENAB_IN,midiOutputs:ENAB_OUT},tempo:T.bpm,
         view:{zoom:zoom,scrollLeft:cs.scrollLeft,scrollTop:cs.scrollTop},learn:cleanLearn(G.learn),
         nodes:ns,connections:conns.map(function(c){var o={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en,learn:cleanLearn(c.learn)};if(c.filter)o.filter=c.filter;return o})});
     });
@@ -1049,45 +1521,59 @@
   function newProject(){
     return confirmDiscard().then(function(ok){if(!ok)return;project.loading=true;clearProject();project.path=null;project.dirty=false;updateTitle();project.loading=false;inspect();drawWires();say('New project')});
   }
+  // a translucent spinner in the middle of the visible canvas while a project loads
+  // busy(true,'Loading project...') shows the spinner with a line of text under it; busy(false) removes both
+  function busy(on,text){
+    var b=document.getElementById('busy'),t=document.getElementById('busytxt');
+    if(!on){if(b)b.remove();if(t)t.remove();return}
+    if(!b){b=document.createElement('div');b.id='busy';document.body.appendChild(b);t=document.createElement('div');t.id='busytxt';t.setAttribute('role','status');document.body.appendChild(t)}
+    var r=$('canvas').getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+    b.style.left=cx+'px';b.style.top=cy+'px';t.style.left=cx+'px';t.style.top=(cy+44)+'px';
+    if(text!==undefined)t.textContent=text;
+  }
   function loadProject(obj,path){
+    busy(true,'Loading project...');
     project.loading=true;clearProject();
     var saved=obj.nodes||[];
     var names=(obj.engine&&obj.engine.midiInputs)||[];
+    // devices the project has panes for are shown even if they are unplugged or off, so their wires are kept
+    EXTRA_IN=saved.filter(function(n){return n.kind==='midi-in'&&n.device}).map(function(n){return n.device});
+    EXTRA_OUT=saved.filter(function(n){return n.kind==='midi-out'&&n.device}).map(function(n){return n.device});
     return api.call('midi.inputs').then(function(avail){
-      var have=avail.map(function(a){return a.name});
-      return setMidi(names.filter(function(n){return have.indexOf(n)>-1}));
+      AVAIL_IN=avail.map(function(a){return a.name});
+      return setMidi(names);
     }).then(function(){
       var namesO=(obj.engine&&obj.engine.midiOutputs)||[];
       return api.call('midi.outputs').then(function(avail){
-        var have=avail.map(function(a){return a.name});
-        return setMidiOut(namesO.filter(function(n){return have.indexOf(n)>-1}));
+        AVAIL_OUT=avail.map(function(a){return a.name});
+        return setMidiOut(namesO);
       });
     }).then(function(){
-      var chain=Promise.resolve();
-      saved.filter(function(n){return n.kind==='plugin'}).forEach(function(s){
-        chain=chain.then(function(){return addPlugin({format:s.format,path:s.path,uid:s.uid,name:s.title},s.x,s.y,s)});
+      var chain=Promise.resolve(),plugs=saved.filter(function(n){return n.kind==='plugin'}),pi=0;
+      plugs.forEach(function(s){
+        chain=chain.then(function(){busy(true,'Loading plugin '+(s.name||s.title||'')+' ('+(++pi)+' of '+plugs.length+')...');return addPlugin({format:s.format,path:s.path,uid:s.uid,name:s.title},s.x,s.y,s)});
       });
       return chain;
     }).then(function(){
-      saved.filter(function(n){return n.kind!=='plugin'}).forEach(function(s){var n=byId(s.id);if(n){n.x=s.x;n.y=s.y;n.learn=s.learn||{}}});
+      saved.filter(function(n){return n.kind!=='plugin'}).forEach(function(s){var n=byId(s.id);if(n){n.x=s.x;n.y=s.y;n.learn=normL(s.learn)}});
       nodes.forEach(function(n){if(els[n.id]){els[n.id].style.left=n.x+'px';els[n.id].style.top=n.y+'px'}});
       (obj.connections||[]).forEach(function(c){
         if(!byId(c.a)||!byId(c.b))return;
         var an=byId(c.a);
         if(c.type==='midi'&&an&&!an.io&&an.outs.some(function(q){return q.id==='mo0'}))c.pa=c.pa.map(function(p){return p==='m0'?'mo0':p});  // projects saved before the MIDI output had its own id
-        var w={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en!==false,learn:c.learn||{}};if(c.type==='midi')w.filter=Object.assign(dflt(),c.filter||{});
+        var w={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en!==false,learn:normL(c.learn)};if(c.type==='midi')w.filter=Object.assign(dflt(),c.filter||{});
         conns.push(w);cid=Math.max(cid,c.id+1);
       });
-      G.learn=obj.learn||{};
+      G.learn=normL(obj.learn);
       T.bpm=obj.tempo||120;syncT();api.call('transport.tempo',{bpm:T.bpm}).catch(function(){});
       var cs=$('canvas');
       if(obj.view){zoom=obj.view.zoom||1;if(window.phFit)window.phFit();cs.scrollLeft=obj.view.scrollLeft||0;cs.scrollTop=obj.view.scrollTop||0}
       addRecent(path);
-      project.path=path;project.dirty=false;project.loading=false;updateTitle();setTimeout(function(){project.dirty=false;updateTitle()},300);
+      busy(false);project.path=path;project.dirty=false;project.loading=false;updateTitle();setTimeout(function(){project.dirty=false;updateTitle()},300);
       selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();drawWires();
       var missing=nodes.filter(function(n){return n.missing}).length;
       say('Opened '+baseName(path)+(missing?' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)':''));
-    }).catch(function(e){project.loading=false;say('Could not open the project: '+e.message)});
+    }).catch(function(e){busy(false);project.loading=false;say('Could not open the project: '+e.message)});
   }
   // the last two projects that were loaded, newest first (kept in the app settings)
   function addRecent(p){if(!p)return;var r=(settings.recent||[]).filter(function(x){return x!==p});r.unshift(p);settings.recent=r.slice(0,2);saveSettings()}
@@ -1099,7 +1585,7 @@
         try{obj=JSON.parse(f.text)}catch(e){say('That file is not a Rigorous project');return}
         if(obj.format!=='rigorous-project'&&obj.format!=='pluginhost-project'){say('That file is not a Rigorous project');return}
         return loadProject(obj,f.path);
-      },function(){settings.recent=(settings.recent||[]).filter(function(x){return x!==p});saveSettings();say('Could not open '+baseName(p)+': the file is not there any more')});
+      },function(){settings.recent=(settings.recent||[]).filter(function(x){return x!==p});saveSettings();say('Could not open '+baseName(p));dialog('File not found',480,'<p style="margin-top:0">The file could not be opened because it no longer exists:</p><p class="mono" style="word-break:break-all">'+escapeHtml(p)+'</p><p class="mute" style="font-size:12px">It has been removed from the recent files list.</p>',[{label:'Close',primary:true}])});
     });
   }
   function openProject(){
@@ -1117,25 +1603,26 @@
   // ---------- menus and toolbar ----------
   var MENUS=[
     {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{t:'Recent files',recent:1},{sep:1},{t:'Exit',k:'exit'}]},
-    {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'}]},
+    {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'},{sep:1},{t:'MIDI triggers...',k:'triggers'},{t:'Performance...',k:'perf'}]},
     {label:'Engine',items:[{t:'Audio and MIDI settings...',k:'settings'},{t:'Scan for plugins...',k:'scan'},{sep:1},{t:'Close all plugin windows',k:'closeall'},{t:'Panic (all notes off)',k:'panic'}]},
     {label:'Help',items:[{t:'About Rigorous',k:'about'},{t:'Where is the engine log?',k:'log'}]}];
   function runCmd(k){
     if(k==='new')newProject();else if(k==='open')openProject();else if(k==='save')doSave(false);else if(k==='saveas')doSave(true);
     else if(k==='exit')window.close();else if(k==='autolayout')autoLayout();else if(k==='zoomfit'){if(window.phFitAll)window.phFitAll()}
-    else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
+    else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
     else if(k==='panic'){api.call('engine.panic').then(function(){say('All notes off sent to every plugin')}).catch(function(e){say(e.message)})}
     else if(k==='about')aboutDlg();else if(k==='log')host.logPath().then(function(p){dialog('Engine log',560,'<p style="margin-top:0">The engine writes its log here (useful when reporting a problem):</p><p class="mono" style="word-break:break-all">'+escapeHtml(p)+'</p>',[{label:'Close'}])});
   }
   function aboutDlg(){
-    host.version().then(function(v){dialog('About Rigorous',520,'<h2 style="margin:0 0 6px">Rigorous '+escapeHtml(v)+'</h2><p>A patch canvas for VST3 and CLAP plugins. Wire audio and MIDI between plugins and your audio interface, and save the whole setup as a file.</p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig.</p>',[{label:'Close',primary:true}])});
+    host.version().then(function(v){dialog('About Rigorous',520,'<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#181b21" stroke="#2b303a"/><path d="M12 18C34 18 30 46 52 46" fill="none" stroke="#f0a73a" stroke-width="4" stroke-linecap="round"/><path d="M12 46C34 46 30 18 52 18" fill="none" stroke="#43c6ac" stroke-width="4" stroke-linecap="round"/><g fill="#101216" stroke-width="3"><circle cx="12" cy="18" r="4.5" stroke="#f0a73a"/><circle cx="52" cy="46" r="4.5" stroke="#f0a73a"/><circle cx="12" cy="46" r="4.5" stroke="#43c6ac"/><circle cx="52" cy="18" r="4.5" stroke="#43c6ac"/></g></svg><h2 style="margin:0">Rigorous '+escapeHtml(v)+'</h2></div><p>A patch canvas for VST3 and CLAP plugins. Wire audio and MIDI between plugins and your audio interface, and save the whole setup as a file.</p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig.</p>',[{label:'Close',primary:true}])});
   }
   (function(){
-    var bar=$('menubar'),open=null;
+    var bar=$('menubar'),open=null,api2=[];
+    function go(i){i=(i+MENUS.length)%MENUS.length;api2[i].show()}
     MENUS.forEach(function(m,mi){
       var w=document.createElement('span');w.className='mwrap';
       w.innerHTML='<span class="mtop" role="menuitem" tabindex="0" aria-haspopup="true" aria-expanded="false"></span><div class="menu dd" role="menu" hidden></div>';
-      var top=w.querySelector('.mtop'),dd=w.querySelector('.dd');top.textContent=m.label;
+      var top=w.querySelector('.mtop'),dd=w.querySelector('.dd');top.textContent=m.label.slice(1);var u=document.createElement('u');u.className='mn';u.textContent=m.label[0];top.insertBefore(u,top.firstChild);top.title='Alt+'+m.label[0];
       function step(d,dir){var n=dir>0?d.nextElementSibling:d.previousElementSibling;while(n&&n.getAttribute('role')!=='menuitem')n=dir>0?n.nextElementSibling:n.previousElementSibling;return n}
       function fill(){dd.innerHTML='';var subEl=null,subTimer=0;
         function hideSub(){clearTimeout(subTimer);if(subEl)subEl.hidden=true}
@@ -1180,6 +1667,8 @@
           d.addEventListener('keydown',function(e){
             if(e.key==='Enter'||e.key===' '){e.preventDefault();close();runCmd(it.k)}
             else if(e.key==='Escape'){close();top.focus()}
+            else if(e.key==='ArrowRight'){e.preventDefault();go(mi+1)}
+            else if(e.key==='ArrowLeft'){e.preventDefault();go(mi-1)}
             else if(e.key==='ArrowDown'){e.preventDefault();var n=step(d,1);if(n)n.focus()}
             else if(e.key==='ArrowUp'){e.preventDefault();var p=step(d,-1);if(p)p.focus()}
           });
@@ -1190,10 +1679,23 @@
       function show(){close();fill();dd.hidden=false;top.setAttribute('aria-expanded','true');open={dd:dd,top:top};var f=dd.querySelector('[role=menuitem]');if(f)f.focus()}
       top.addEventListener('click',function(e){e.stopPropagation();if(open&&open.dd===dd)close();else show()});
       top.addEventListener('mouseenter',function(){if(open&&open.dd!==dd)show()});
-      top.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '||e.key==='ArrowDown'){e.preventDefault();show()}});
+      top.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '||e.key==='ArrowDown'){e.preventDefault();show()}else if(e.key==='ArrowRight'){e.preventDefault();go(mi+1)}else if(e.key==='ArrowLeft'){e.preventDefault();go(mi-1)}});
+      api2[mi]={show:function(){show();},top:top};
       bar.appendChild(w);
     });
+    bar.appendChild($('tbPanic'));  // after the menus, so Tab reaches it last
     function close(){if(open){open.dd.hidden=true;open.top.setAttribute('aria-expanded','false');open=null}}
+    // Alt+letter, as in a Windows app: a menu (the underlined letter shows while Alt is held), the plugin search box (S), the Panic button (P, selected, not pressed)
+    var ALT={KeyF:0,KeyV:1,KeyE:2,KeyH:3};
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Alt'){document.body.classList.add('alt');return}
+      if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      if(e.code in ALT){e.preventDefault();api2[ALT[e.code]].show();return}
+      if(e.code==='KeyS'){e.preventDefault();close();var q=$('q');q.focus();q.select();return}
+      if(e.code==='KeyP'){e.preventDefault();close();$('tbPanic').focus()}
+    });
+    document.addEventListener('keyup',function(e){if(e.key==='Alt')document.body.classList.remove('alt')});
+    window.addEventListener('blur',function(){document.body.classList.remove('alt')});
     document.addEventListener('click',function(e){if(open&&!e.target.closest('.mwrap'))close()});
     document.addEventListener('keydown',function(e){if(e.key==='Escape'&&open)close()});
   })();
@@ -1220,21 +1722,22 @@
       return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();settings.audio=cfg}).catch(function(e){say('Audio could not start: '+e.message);openSettings()});
     }).then(function(){
       return api.call('midi.inputs').then(function(avail){
-        var have=avail.map(function(a){return a.name}),want=(settings.midiInputs||[]).filter(function(n){return have.indexOf(n)>-1});
-        return setMidi(want);
+        AVAIL_IN=avail.map(function(a){return a.name});
+        return setMidi(settings.midiInputs||[]);
       });
     }).then(function(){
       return api.call('midi.outputs').then(function(avail){
-        var have=avail.map(function(a){return a.name});
-        return setMidiOut((settings.midiOutputs||[]).filter(function(n){return have.indexOf(n)>-1}));
+        AVAIL_OUT=avail.map(function(a){return a.name});
+        return setMidiOut(settings.midiOutputs||[]);
       });
+    }).then(function(){return api.call('audio.devices').then(function(d){audioDevs=d})
     }).then(function(){
       ensureIo();project.dirty=false;updateTitle();inspect();drawWires();setTimeout(function(){project.dirty=false;updateTitle()},300);
       if(!scanData.plugins.length&&!settings.scanned){openScan();startScan(false)}
       else say('Ready. '+scanData.plugins.length+' plugins known.'+(engineInfo.pluginWindows?'':' Plugin windows are not available on this system yet: use the parameter list in the side panel.'));
     }).catch(function(e){say('Start-up problem: '+e.message)});
   }
-  window.__rigorous={serialize:serialize,loadProject:loadProject,counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};
+  window.__rigorous={openPerf:function(){openPerf()},dispatch:dispatchMidi,serialize:serialize,loadProject:loadProject,monitors:function(){return mons},nodes:function(){return nodes},counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};
   boot();
   // ---------- auto layout ----------
   function estH(n){return 34+Math.max(n.ins.length,n.outs.length)*28+(n.f?30:6)}
@@ -1249,10 +1752,12 @@
     // 1. layers: longest path from the sources; output devices go last
     var preds={},succs={};ids.forEach(function(i){preds[i]=[];succs[i]=[]});
     edges.forEach(function(e){succs[e[0]].push(e[1]);preds[e[1]].push(e[0])});
-    var layer={};function LY(i,st){if(layer[i]!==undefined)return layer[i];if(st[i])return 0;st[i]=1;var v=0;preds[i].forEach(function(p){v=Math.max(v,LY(p,st)+1)});st[i]=0;layer[i]=v;return v}
-    ids.forEach(function(i){LY(i,{})});
-    var maxL=0;ids.forEach(function(i){maxL=Math.max(maxL,layer[i])});
-    nodes.forEach(function(n){if(n.io&&!n.outs.length&&preds[n.id].length)layer[n.id]=maxL});
+    // input devices are always the first column, output devices (wired or not, enabled or not) the last, plugins the columns between
+    var isIn={},isOut={};nodes.forEach(function(n){if(n.io){if(n.id==='ain'||n.id.indexOf('midi:')===0)isIn[n.id]=1;else isOut[n.id]=1}});
+    var layer={};function LY(i,st){if(layer[i]!==undefined)return layer[i];if(isIn[i])return layer[i]=0;if(st[i])return 1;st[i]=1;var v=1;preds[i].forEach(function(p){if(!isIn[p])v=Math.max(v,LY(p,st)+1)});st[i]=0;layer[i]=v;return v}
+    ids.forEach(function(i){if(!isOut[i])LY(i,{})});
+    var maxL=0;ids.forEach(function(i){if(!isOut[i])maxL=Math.max(maxL,layer[i])});
+    maxL++;ids.forEach(function(i){if(isOut[i])layer[i]=maxL});
     // 2. dummy vertices for wires that skip layers, so each gets a lane of its own
     var V={},layers=[];for(var l=0;l<=maxL;l++)layers.push([]);
     nodes.forEach(function(n){V[n.id]={id:n.id,dummy:false,up:[],down:[],h:sz[n.id].h,w:sz[n.id].w,key:n.y+sz[n.id].h/2};layers[layer[n.id]].push(n.id)});
@@ -1273,9 +1778,12 @@
     layers=best;
     var improved=true,guard=0;
     while(improved&&guard++<20){improved=false;layers.forEach(function(L){for(var i=0;i<L.length-1;i++){var c0=total(),t=L[i];L[i]=L[i+1];L[i+1]=t;if(total()<c0)improved=true;else{t=L[i];L[i]=L[i+1];L[i+1]=t}}})}
+    // nodes with no wires are kept out of the layers (a tall unused pane would push the real chain far down) and stacked under the first column afterwards
+    var iso={};nodes.forEach(function(n){if(!preds[n.id].length&&!succs[n.id].length)iso[n.id]=1});
+    var GX=110,GY=46,GD=22,M=50,x=M,cy={},lx=[];
+    layers.forEach(function(L,li){if(!L.length){lx[li]=x;return}var w=0;L.forEach(function(v){w=Math.max(w,V[v].w)});lx[li]=x;x+=w+GX});
+    layers=layers.map(function(L){return L.filter(function(v){return !iso[v]})});
     // 4. coordinates: columns left to right with room for wires; rows stacked with room around every plugin
-    var GX=110,GY=46,GD=22,M=50,x=M,cy={};
-    layers.forEach(function(L){var w=0;L.forEach(function(v){w=Math.max(w,V[v].w)});L.x=x;x+=w+GX});
     function gap(a,b){return(V[a].dummy||V[b].dummy)?GD:GY}
     function place(L,want){var prev=null;L.forEach(function(v){var t=want[v]!==undefined?want[v]-V[v].h/2:M;
       if(prev!==null){var minT=cy[prev]+V[prev].h/2+gap(prev,v);if(t<minT)t=minT}else if(t<M)t=M;cy[v]=t+V[v].h/2;prev=v})}
@@ -1285,7 +1793,10 @@
       for(var l=maxL-1;l>=0;l--){var w2={};layers[l].forEach(function(v){var d=V[v].down;if(d.length)w2[v]=d.reduce(function(s,q){return s+cy[q]},0)/d.length});place(layers[l],w2)}
     }
     var miny=1e9;layers.forEach(function(L){L.forEach(function(v){if(!V[v].dummy)miny=Math.min(miny,cy[v]-V[v].h/2)})});
-    nodes.forEach(function(n){n.x=Math.round(layers[layer[n.id]].x);n.y=Math.round(cy[n.id]-sz[n.id].h/2-miny+M)});
+    if(miny===1e9)miny=M;
+    var colBottom={};
+    nodes.forEach(function(n){if(iso[n.id])return;n.x=Math.round(lx[layer[n.id]]);n.y=Math.round(cy[n.id]-sz[n.id].h/2-miny+M);colBottom[layer[n.id]]=Math.max(colBottom[layer[n.id]]||M,n.y+sz[n.id].h+GY)});
+    nodes.forEach(function(n){if(!iso[n.id])return;var l=layer[n.id];n.x=Math.round(lx[l]);n.y=colBottom[l]||M;colBottom[l]=n.y+sz[n.id].h+GY});
     var after=crossCount(centres(),edges);
     // 5. animate to the new positions, then fit the view
     stage.classList.add('anim');
