@@ -11,3 +11,6 @@ Thumbs.db
 App/ui/
 App/dist/
 Engine/build/
+
+# Scratch mockups
+mockups/

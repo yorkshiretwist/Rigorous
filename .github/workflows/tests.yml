@@ -3,11 +3,12 @@ name: rigorous-tests
 # Fast checks that need no compiler: the app's JavaScript parses and the unit tests pass.
 # The engine itself is compiled and smoke-tested by the rigorous-build workflow.
 
+# Run by hand from the Actions tab, or on a version tag. Ordinary pushes and pull requests do not run it.
+
 on:
   workflow_dispatch:
-  pull_request:
   push:
-    branches: ['**']
+    tags: ['v*']
 
 defaults:
   run:

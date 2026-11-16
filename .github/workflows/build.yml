@@ -1,13 +1,12 @@
 name: rigorous-build
 
-# Every push builds Rigorous for Windows, Linux and macOS and uploads the apps as workflow artifacts
-# (Actions tab > the run > Artifacts). Pushing a tag that starts with "v" also publishes a GitHub release.
+# Run it by hand (Actions tab > rigorous-build > Run workflow) to build Rigorous for Windows, Linux and macOS and
+# get the apps as workflow artifacts (the run > Artifacts). Pushing a tag that starts with "v" also builds
+# and publishes a GitHub release. Ordinary pushes and pull requests do not run it, to save build minutes.
 
 on:
   workflow_dispatch:
-  pull_request:
   push:
-    branches: ['**']
     tags: ['v*']
 
 env:
