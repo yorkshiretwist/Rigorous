@@ -22,12 +22,22 @@ const pending = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 
-await wait(4000);
-const r = await send('Runtime.evaluate', {
-  expression: "JSON.stringify({menus:document.querySelectorAll('#menubar .mtop').length,say:document.getElementById('say').textContent,audio:document.getElementById('audtxt').textContent,title:document.title})",
-  returnByValue: true,
-});
-const info = JSON.parse(r.result.result.value);
+const probe = "JSON.stringify({menus:document.querySelectorAll('#menubar .mtop').length,say:document.getElementById('say')?.textContent??'',audio:document.getElementById('audtxt')?.textContent??'',title:document.title})";
+// Poll: on CI there may be no audio device, so the engine answers late or with an error; don't parse until the page evaluates cleanly.
+let info;
+for (let i = 0; i < 20 && !info; i++) {
+  await wait(1000);
+  const r = await send('Runtime.evaluate', { expression: probe, returnByValue: true });
+  const v = r.result?.result?.value;
+  if (typeof v === 'string') {
+    const cand = JSON.parse(v);
+    if (cand.menus === 4 && !/Starting/.test(cand.say)) info = cand;
+    else if (i === 19) info = cand;
+  } else if (i === 19) {
+    console.error('FAIL: page evaluation gave no value:', JSON.stringify(r.result ?? r));
+    ws.close(); app.kill(); process.exit(1);
+  }
+}
 console.log(info);
 if (shot) {
   const s = await send('Page.captureScreenshot', { format: 'png' });
