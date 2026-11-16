@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('host', {
   setDirty: (d) => ipcRenderer.invoke('app:setDirty', d),
   quit: () => ipcRenderer.invoke('app:quit'),
   version: () => ipcRenderer.invoke('app:version'),
+  metrics: () => ipcRenderer.invoke('app:metrics'),
   logPath: () => ipcRenderer.invoke('app:logPath'),
   onMenu: (fn) => { menuListeners.push(fn); },
 });

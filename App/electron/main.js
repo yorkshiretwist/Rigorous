@@ -45,6 +45,7 @@ function startEngine() {
   }
   engine = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   engine.stderr.on('data', (d) => logStream.write(d));
+  engine.stdin.on('error', () => { /* the engine has gone (EPIPE): the exit handler reports it */ });
   readline.createInterface({ input: engine.stdout }).on('line', (line) => {
     let m;
     try { m = JSON.parse(line); } catch { return; }
@@ -81,10 +82,28 @@ function readSettings() {
   try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { return {}; }
 }
 
+// A small window that appears at once while the engine and the main window start up.
+let splash = null;
+function showSplash() {
+  splash = new BrowserWindow({
+    width: 480, height: 280, frame: false, resizable: false, movable: true, minimizable: false, maximizable: false,
+    fullscreenable: false, skipTaskbar: true, show: false, backgroundColor: '#101216', title: 'Rigorous',
+    icon: path.join(__dirname, 'icon.png'), webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  splash.once('ready-to-show', () => { if (splash) splash.show(); });
+  splash.on('closed', () => { splash = null; });
+  splash.loadFile(path.join(__dirname, 'splash.html'));
+}
+function splashText(t) {
+  if (splash && !splash.isDestroyed()) splash.webContents.executeJavaScript('document.getElementById("st").textContent=' + JSON.stringify(t)).catch(() => {});
+}
+function closeSplash() { if (splash && !splash.isDestroyed()) splash.close(); }
+
 function createWindow() {
   win = new BrowserWindow({
+    show: false,
     width: 1480, height: 920, minWidth: 900, minHeight: 600,
-    backgroundColor: '#101216', title: 'Rigorous', autoHideMenuBar: true,
+    backgroundColor: '#101216', title: 'Rigorous', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   if (process.platform === 'darwin') {
@@ -100,6 +119,13 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => note('loaded ' + win.webContents.getURL()));
   app.on('child-process-gone', (e, d) => note('child-process-gone ' + d.type + ' ' + d.reason));
   win.loadFile(uiIndex());
+  // Show the main window once the engine has started and the page has loaded (or after 20 s regardless, so a stuck engine never hides it).
+  const loaded = new Promise((r) => win.webContents.once('did-finish-load', r));
+  let shown = false;
+  const reveal = () => { if (shown || !win || win.isDestroyed()) return; shown = true; win.show(); win.focus(); closeSplash(); };
+  ready.then(() => splashText('Loading the interface...'));
+  Promise.all([ready, loaded]).then(reveal);
+  setTimeout(reveal, 20000);
   win.on('close', (e) => {
     if (forceQuit || !dirty) return;
     e.preventDefault();
@@ -110,11 +136,12 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  showSplash();
   startEngine();
   ipcMain.handle('engine:ready', () => ready);
   ipcMain.handle('engine:call', (e, method, params) => call(method, params));
   ipcMain.handle('file:open', async () => {
-    const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Rigorous project', extensions: ['rigorous', 'phproj'] }], properties: ['openFile'] });
+    const r = await dialog.showOpenDialog(win, { filters: [{ name: 'Rigorous project', extensions: ['rigo'] }], properties: ['openFile'] });
     if (r.canceled || !r.filePaths[0]) return null;
     return { path: r.filePaths[0], text: fs.readFileSync(r.filePaths[0], 'utf8') };
   });
@@ -122,7 +149,7 @@ app.whenReady().then(() => {
   ipcMain.handle('file:save', async (e, p, text, saveAs) => {
     let target = p;
     if (!target || saveAs) {
-      const r = await dialog.showSaveDialog(win, { defaultPath: p || 'untitled.rigorous', filters: [{ name: 'Rigorous project', extensions: ['rigorous'] }] });
+      const r = await dialog.showSaveDialog(win, { defaultPath: p || 'untitled.rigo', filters: [{ name: 'Rigorous project', extensions: ['rigo'] }] });
       if (r.canceled || !r.filePath) return null;
       target = r.filePath;
     }
@@ -139,6 +166,10 @@ app.whenReady().then(() => {
   ipcMain.handle('app:setDirty', (e, d) => { dirty = !!d; });
   ipcMain.handle('app:quit', () => { forceQuit = true; app.quit(); });
   ipcMain.handle('app:version', () => app.getVersion());
+  // CPU (percent of one core) and memory of Rigorous's own Electron processes, for the Performance window
+  ipcMain.handle('app:metrics', () => app.getAppMetrics().map((m) => ({
+    pid: m.pid, type: m.type, name: m.name || '', cpu: m.cpu.percentCPUUsage, ram: (m.memory.workingSetSize || 0) * 1024,
+  })));
   ipcMain.handle('app:logPath', () => path.join(app.getPath('userData'), 'engine.log'));
   createWindow();
 });

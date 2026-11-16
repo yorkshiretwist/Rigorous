@@ -35,7 +35,11 @@
       }
     ],
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "portable": {
+      "splashImage": "assets/splash.bmp"
     },
     "win": {
       "target": "portable",
