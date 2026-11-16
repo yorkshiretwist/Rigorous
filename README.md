@@ -16,8 +16,8 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet.
 - **A plugin list you can organise.** Group by type, developer or folder; star your favourites and show only those; coloured VST3 and CLAP tags; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
 - **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
-- **MIDI learn** for Power, Bypass, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows. When you press Learn, Rigorous shows every version of the message it received (this device or any device, this value or any value for controllers, this channel or any; notes ignore velocity) and you choose.
-- **Save and open** `.rigorous` project files containing every plugin's state, position, wiring and settings. Plugins that are missing on another machine stay on the canvas as placeholders, with their wires.
+- **MIDI triggers**: any number of triggers for Power, Bypass, every plugin parameter, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows, set with the cog button next to each. When you learn a trigger, Rigorous shows every version of the message it received (this device or any device, this value or any value for controllers, this channel or any; notes ignore velocity) and you choose. View > MIDI triggers lists them all.
+- **Save and open** `.rigo` project files containing every plugin's state, position, wiring and settings. Plugins that are missing on another machine stay on the canvas as placeholders, with their wires.
 - **Auto layout, zoom and zoom to fit** to tidy a busy canvas.
 - **Scans safely.** Every plugin file is checked in a separate process, so a faulty plugin cannot crash the app.
 

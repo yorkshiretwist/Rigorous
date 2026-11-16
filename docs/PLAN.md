@@ -70,7 +70,7 @@ Vue renderer                   └─ plugin processes (optional, phase 2: sandb
 - **Plugin properties** (the native UI): the engine lists each plugin's parameters (id, name, range, steps, unit, group). The Vue inspector draws sliders, switches and dropdowns from that list, so plugins without a GUI are still controllable.
 - **Graph engine**: topologically sorted DAG; edits build a new graph that is swapped in lock-free at a block boundary. Plugin delay compensation (PDC) aligns parallel paths. Cycles are refused when you try to make the wire.
 
-## Project file (`.rigorous`, JSON, versioned)
+## Project file (`.rigo`, JSON, versioned)
 
 ```jsonc
 {
@@ -159,7 +159,7 @@ See the Decisions tab in the mockups. Summary:
   - *MIDI monitor*: a scrolling table of time, event type, MIDI channel and data for every event that leaves the wire after its filters, with Pause and Clear. Events are batched from the engine at about 30 times a second and the window keeps the last few hundred rows.
   - *Audio monitor*: a rolling 10 second waveform, one lane per channel (two for a stereo wire, one for a mono wire). The engine reduces the audio on the wire to min/max peaks at 100 columns a second per channel and streams them over shared memory. A disabled wire shows silence.
   - The engine only taps a wire while a monitor window for it is open, so there is no cost otherwise. All of this is feasible; nothing here is blocked.
-- **MIDI learn sections**: every learnable action has a row in a "MIDI learn" table (Learn, Clear) that shows the bound trigger, stored as `learn: { action: binding }` on the thing it controls. See "MIDI learn windows" below for how a binding is made.
+- **MIDI learn sections**: every learnable action has a row in a "MIDI learn" table (a cog button that opens that action's triggers window; View > MIDI triggers lists every trigger) that shows the bound trigger, stored as `learn: { key: [trigger, ...] }` (an action name, or `p:<parameter id>`; a single trigger object in older projects is read as a one-item list) on the thing it controls. See "MIDI learn windows" below for how a binding is made.
   - Plugin: Power, Bypass, and Open GUI (only for plugins with a custom GUI; right-click the cog also learns it).
   - Wire: Enable/disable.
   - Global (shown when nothing is selected): Set tempo (tap tempo) and Close all plugin windows; right-clicking Tap in the top bar learns the same action. Global mappings are stored in the project file under `learn`.
@@ -170,7 +170,7 @@ See the Decisions tab in the mockups. Summary:
   - Binding format: `{ device: {id, name} | "any", channel: 1-16 | "any", type: "cc"|"note"|"pc"|"pb", number, value | "any" }`. One message may be bound to several actions.
   - "Any value" on an on/off action fires once when the value rises to 64 or more, so a button's press and release count once. An exact value fires only on that exact message.
   - The row shows the bound device ("Any device" or its name); a device that is not connected is shown in amber with "(device not connected)" and does not fire.
-  - Learn listens at the device nodes (raw messages, before wires, filters, enable and power), never through the plugin graph. One node per physical device is enforced. Bound messages are not passed on to plugins (an opt-in "also pass on" option is deferred).
+  - Learn listens at the device nodes (raw messages, before wires, filters, enable and power), never through the plugin graph. One node per physical device is enforced. Bound messages are still passed on to the graph.
 
 ## Version 0.0.1 build notes (what was built, and where it differs from the plan)
 
@@ -183,7 +183,7 @@ Built as agreed: Windows only, VST3 and CLAP first, unsigned portable exe, GPL-3
 - **Threads:** the engine's main thread owns the Win32 message loop (plugin windows) and executes every request; a reader thread feeds it; the audio thread runs the graph; a MIDI callback thread per device feeds lock-free rings.
 - **Scanning:** each plugin file is checked by a child process (`rigorous-engine.exe --scan-file`) with a 30 second timeout, four at a time, cached by file time in `%APPDATA%\Rigorous\plugin-cache.json`.
 - **Plugin windows:** top-level Win32 windows owned by the engine (per-monitor DPI aware). The engine is started hidden, so windows are shown with an explicit `SetWindowPos(SWP_SHOWWINDOW)` (the first `ShowWindow` call would otherwise obey the hidden start-up flag).
-- **MIDI learn:** the engine reports raw device messages that match a binding (or any message while the learn window is open) and swallows bound messages; the UI evaluates triggers (device, channel, value, edge rule) and runs the actions.
+- **MIDI learn:** the engine reports raw device messages that match a binding (or any message while the learn window is open) and the message still flows on to the graph (monitors, port dots and wires see every message); the UI evaluates triggers (device, channel, value, edge rule) and runs the actions.
 - **Monitors:** the engine taps a wire only while a monitor window is open: post-filter MIDI events, and audio min/max peaks per 10 ms.
 - **Not in 0.0.1:** sidechain and extra buses, plugin MIDI output, delay compensation, port rescans, undo, VST2/LV2/AU, macOS/Linux builds.
 - **Plugin window scaling (found in testing):** per VST3, the host sends the display scale (`setContentScaleFactor`) and then asks for the size. Soundtoys plugins already scale themselves and then scale again (EchoBoy Jr opened at 250% x 250%). This cannot be detected from the plugin's answers (a self-scaling plugin and a normal one give the same size ratios), so the engine uses two rules: vendor Soundtoys skips the scale call, and any window that does not fit on its monitor is reopened without the scale call and the plugin is remembered (`selfDpi`, in the app settings and the project). There is no per-plugin checkbox. If a plugin is found that scales itself and still fits on the screen, add its vendor to the list in `dpiSetting` (UI/app.js).
@@ -194,4 +194,4 @@ Built as agreed: Windows only, VST3 and CLAP first, unsigned portable exe, GPL-3
 - **Plugin windows are not implemented on Linux and macOS** (`hasGui()` is false, the cog is hidden, the UI says so). They need an X11 or NSView host window; on Linux, VST3 also needs an `IRunLoop`.
 - JACK is not built (RtAudio would link libjack directly, and the engine must start on systems without it).
 - Packaging: AppImage on Ubuntu 22.04 (glibc 2.35), macOS zips for arm64 and x64 (ad hoc signed, not notarized), Windows portable exe. `build.yml` builds all three on every push; `v*` tags publish a release.
-- The app was renamed from PluginHost to Rigorous; the project extension is now `.rigorous` (`.phproj` still opens).
+- The app was renamed from PluginHost to Rigorous; the project extension is now `.rigo`.

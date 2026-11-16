@@ -8,7 +8,7 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 - **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom. The **Panic** button is at the right end of the menu bar. **File > Recent files** is a fly-out listing the last two projects you opened.
 - **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click a group's title to fold or unfold it. Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** (top left) to show just those. **Scan...** is at the top right. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
 - **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
-- **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI learn actions.
+- **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI trigger actions.
 - **Status bar:** what is selected, what Rigorous just did, and how many plugins and wires there are.
 
 Both side panels can be resized by dragging the thin bar between them and the canvas (double-click it to reset). The plugin list will not shrink below the width its top row needs.
@@ -20,7 +20,7 @@ Open **Engine > Audio and MIDI settings** (or click the audio status in the tool
 - **Driver:** Windows has **ASIO** (lowest delay; one program at a time) and **WASAPI** (shares the device). Linux has **Pulse** (PulseAudio and PipeWire; shares the card), **ALSA** (direct to the hardware) and **JACK**. macOS has **CoreAudio**. JACK appears in the list only while a JACK server (or PipeWire's JACK service) is running. Start the server first, then open the settings; Rigorous joins it as the client "Rigorous" and connects to the device's ports, and it uses the server's sample rate and buffer size.
 - **Device, sample rate, buffer size:** a smaller buffer means less delay but more risk of crackles. With ASIO the driver may use its own buffer size (set it in your interface's control panel); the toolbar shows the size in use.
 - **Use this device's inputs:** turns on an **Audio input** node for the device's input channels.
-- **MIDI inputs:** tick each keyboard or controller you want. Each appears as a node on the canvas.
+- **MIDI inputs:** tick each keyboard or controller you want. Every MIDI device has a node on the canvas: devices that are switched off, or unplugged, are greyed out (with "Off" or "Not connected" on them) and keep their wires. The **Power** button on a device node switches it on or off; a device you switched on opens again by itself when it is plugged back in. Power on **Main out** stops or starts audio, and on **Audio input** turns the input on or off.
 - **MIDI outputs:** tick each synth or other device you want to send MIDI to. Each appears as a node with a MIDI input port; wire any MIDI output port to it (a keyboard, or a plugin that plays notes).
 
 Click **Apply**. If the device can't be opened, the message says why.
@@ -51,7 +51,7 @@ Select a wire to see its properties on the right.
 - **Enabled:** switches the wire on and off. Audio wires fade over about 5 milliseconds, so switching during playback does not click. Switching off a MIDI wire also tells the receiving plugin to release any held notes.
 - **MIDI filters** (MIDI wires only): **MIDI channel** (any, or 1-16), **lowest and highest note** (on one line, with a keyboard below whose two handles you can drag; the arrow keys also move a focused handle, and Shift moves an octave), **transpose** (-24 to +24 semitones), and which events to **allow** (program changes, controllers, pitch bend, notes).
 - **MIDI monitor / Audio monitor:** opens a separate window. The MIDI monitor lists every event that passes along the wire (after its filters) and has Pause and Clear. The audio monitor shows the last 10 seconds of the audio as a waveform, one lane per channel.
-- **MIDI learn:** a trigger for Enable/disable.
+- **MIDI triggers:** the cog sets triggers for Enable/disable.
 
 ## Plugins
 
@@ -60,49 +60,61 @@ Each plugin node has, at the top right, **Power** (turns the plugin off complete
 Select a plugin to see, on the right:
 
 - its **name** (type a different name to tell several copies of one plugin apart; clear it to go back to the real name),
-- its **parameters**, with a filter box and a slider for each,
-- **MIDI learn** for Power, Bypass and Open GUI.
+- its **parameters**, with a filter box and a slider for each (Power and Bypass first, as switches),
+- **MIDI triggers** for Open GUI, and for Power, Bypass and every parameter (a cog on each row).
 
 ### Plugin windows
 
-Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). Windows opened by a MIDI-learned **Open GUI** trigger can instead open in the middle of the screen: select nothing and tick **Open windows from an Open GUI trigger in the middle of the screen** under MIDI learn. On Windows that is the main monitor; on Linux it is the monitor Rigorous is on (found through the window manager and RandR; if that cannot be told, the whole X11 screen). Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
+Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). Windows opened by a MIDI-learned **Open GUI** trigger can instead open in the middle of the screen: select nothing and tick **Open windows from an Open GUI trigger in the middle of the screen** under MIDI triggers. On Windows that is the main monitor; on Linux it is the monitor Rigorous is on (found through the window manager and RandR; if that cannot be told, the whole X11 screen). Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
 
 On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. The window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
 
-## MIDI learn
+## MIDI triggers
 
-Everywhere you see a **MIDI learn** table you can bind a MIDI control to an action:
+A **trigger** is a MIDI message that does something. An action or parameter can have **any number of triggers**, and one message can be a trigger for several actions or parameters.
 
-- **A plugin:** Power, Bypass, Open GUI.
+Next to each of these there is a **cog** button: grey when there are no triggers, coloured when there are some. Click it to open the window for that action or parameter, which lists its triggers (each with a **Delete** button) and has **Learn a new trigger**.
+
+- **A plugin:** Power, Bypass and every parameter in the Parameters list (Power and Bypass are the first two entries and always show the plugin's state in Rigorous; the plugin's own Bypass parameter is replaced by them), and Open GUI.
 - **A wire:** Enable/disable.
-- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button also learns tap tempo. The same table has the checkbox that centres windows opened by an Open GUI trigger.
+- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button, or the Power, Bypass and plugin window buttons, also opens their triggers. The same panel has the checkbox (on by default) that opens windows from an Open GUI trigger centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized.
 
-Press **Learn** and move a control on your controller. A window shows what arrived and every way of using it:
+**View > Performance** opens a small window, updated every second, with the CPU and memory use of Rigorous: the interface (broken down by process), the audio engine, and the total. CPU is a percentage of one core (100% is one core fully busy). Below that is the **audio processing load**, the share of real time the audio callback spends working (near 100% means crackles), and the **processing time of each plugin**. Plugins run inside the audio engine, so per-plugin memory cannot be separated from the engine's and is not shown; time a plugin spends drawing its own window is not counted.
+
+**View > MIDI triggers** lists every trigger in the project. It is read-only: **Edit** closes the list and opens the window for that action or parameter.
+
+Press **Learn a new trigger** and move a control on your controller. A window shows what arrived and every way of using it:
 
 - **This device** or **any device**,
 - for a controller (CC): **this exact value** (for a button: the value it sends when pressed) or **any value**. Notes ignore velocity: a note trigger fires on every press of that note, since nobody can hit the same velocity on demand,
 - an **Any channel** checkbox.
 
-Choose one and press **Use this trigger**. **Listen again** waits for another message; **Cancel** (or Esc) keeps whatever was bound before.
+Choose one and press **Use this trigger**. **Listen again** waits for another message; **Cancel** (or Esc) adds nothing.
+
+**Add manually** adds a trigger without a controller. Choose the source (any device or a named one, including one that is not plugged in), the channel and the event; only the fields that matter for that event appear (a note or program number; for a controller, its number and value). For Power, Bypass, Open GUI (open and close values) and wire Enable/disable with a controller, first choose a behaviour: **Toggle** (one value) or **On and Off values** (one controller number with an **On value** that turns it on and an **Off value** that turns it off; "Any" on one of them means every other value). Unlike a toggle, they set the state, so pressing On twice leaves it on.
+
+**Every trigger can be edited in place** in its window: change the source, channel, event, number or value. For Power, Bypass, Open GUI and Enable, a controller shows its **Behaviour**: switch it between Toggle and On and Off values, and an On/Off pair is one row with its two values (other events have an Action choice of toggle, on or off). A good way to work is to learn a trigger and then tweak it. Changes apply at once; a change that would duplicate another trigger is refused.
+
+What a trigger does:
+
+- On an action, Power, Bypass or a parameter that is an on/off switch: it fires once. "Any value" fires when the value rises to 64 or more, so a button's press and release count as one.
+- On a plugin parameter, a controller (CC) or pitch bend on **any value** sets the parameter to the value it sends (0 to 127 is the full range). Any other trigger flips the parameter between 0 and 1.
 
 Good to know:
 
-- "Any value" on an on/off action fires once when the value rises to 64 or more, so a button's press and release count as one.
-- The same message can be bound to several actions.
-- A bound message is **not** passed on to plugins (a bound note won't sound).
-- A binding to a device that isn't connected is shown in amber and doesn't fire.
-- While the Learn window is open, existing bindings are paused. MIDI clock and other background messages are ignored.
+- A message that is a trigger is **still passed on**: monitors, port dots and wires see every message, and a plugin wired to the device will also receive a note that is a trigger. To stop that, use the wire's MIDI filters.
+- A trigger for a device that isn't connected is shown in amber and doesn't fire.
+- While the learn window is open, existing triggers are paused. MIDI clock and other background messages are ignored.
 
 ## Saving and opening
 
 - **Ctrl+S** (Cmd+S) saves; **Ctrl+Shift+S** saves under a new name; **Ctrl+O** opens; **Ctrl+N** starts a new project. Rigorous asks before throwing away unsaved changes.
-- A `.rigorous` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI input and output devices were on.
+- A `.rigo` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI input and output devices were on.
 - If a plugin isn't installed where the file expects it, it comes back as a placeholder with its wires, and a message says so. Install the plugin and open the file again.
-- Early test builds saved `.phproj` files; Rigorous still opens them.
 
 ## Tidying up
 
-- **View > Auto layout** arranges the plugins left to right in signal order with room around each one and as few crossed wires as it can manage, then fits the view. It is a one-off command: you can still drag plugins afterwards. It overwrites positions you set by hand, and there is no undo yet.
+- **View > Auto layout** arranges the nodes left to right with room around each one and as few crossed wires as it can manage, then fits the view. Input devices (audio and MIDI) are always the left-hand column, output devices the right-hand column (even when disabled or unwired), and plugins fill the columns between in signal order. It is a one-off command: you can still drag plugins afterwards. It overwrites positions you set by hand, and there is no undo yet.
 - **Zoom** with the - and + buttons (25% to 200%); **Zoom to fit** shows every plugin.
 - **Panic** (right end of the menu bar) sends "all notes off" to every plugin.
 
@@ -113,8 +125,11 @@ Good to know:
 | Ctrl/Cmd+S | Save (add Shift for Save as) |
 | Ctrl/Cmd+O | Open |
 | Ctrl/Cmd+N | New project |
+| Alt+F, V, E, H | Open the File, View, Engine or Help menu (the letters are underlined while Alt is held). Arrow keys move around the menus; Right opens the Recent files fly-out |
+| Alt+S | Go to the plugin search box |
+| Alt+P | Select the Panic button (press Enter or Space to send it) |
 | Delete | Remove the selected wire |
-| Esc | Close a dialog or cancel MIDI learn |
+| Esc | Close a dialog, cancel MIDI learn, or close the plugin window that has the focus (a plugin that wants Escape for itself, for example to cancel a text edit, will close its window instead) |
 
 ## Troubleshooting
 
