@@ -3,6 +3,7 @@
 #include "plugin.hpp"
 #include <RtAudio.h>
 #include <RtMidi.h>
+#include <atomic>
 #include <map>
 #include <thread>
 
@@ -74,7 +75,7 @@ struct NodeRT {
 };
 
 // Kept across graph rebuilds, so a wire fades from where it was when something else changes.
-struct WireState { float gain = 1.f; bool en = true; };
+struct WireState { float gain = 1.f; bool en = true; std::atomic<float> tgt{1.f}; };  // tgt: the wire's gain setting (linear), 0 for -inf
 
 struct WireRT {
   int id = 0;
@@ -115,6 +116,7 @@ class Engine {
   Plugin* plugin(int id);
   void setFlags(int id, const json& f);
   void setGraph(const json& g);
+  void setWireGain(int id, double db);  // the gain of an audio wire in dB (at or below -100 is -inf); changes without rebuilding
   void setTempo(double bpm) { bpm_ = bpm; }
   void panic() { panic_ = true; }
   bool sendMidi(int nodeId, uint8_t st, uint8_t d1, uint8_t d2) { auto it = nodes_.find(nodeId); if (it == nodes_.end()) return false; it->second->inject.push((uint32_t)st << 16 | (uint32_t)d1 << 8 | d2); return true; }

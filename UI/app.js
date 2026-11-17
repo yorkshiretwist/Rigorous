@@ -24,7 +24,7 @@
   var engineInfo={platform:'windows',pluginWindows:true};
   function ch(prefix,labels,type,off){return labels.map(function(l,i){var p={id:prefix+i,label:l,type:type,on:!(off&&off.indexOf(i)>-1)};if(type==='audio')p.pg=Math.floor(i/2);return p})}
   function dflt(){return {ch:'any',lo:0,hi:127,tr:0,allow:{pc:true,cc:true,pb:true,notes:true}}}
-  function link(a,pa,b,pb,type,f){var c={id:cid++,a:a,pa:pa,b:b,pb:pb,type:type,en:true,learn:{}};if(type==='midi')c.filter=f||dflt();conns.push(c);return c}
+  function link(a,pa,b,pb,type,f){var c={id:cid++,a:a,pa:pa,b:b,pb:pb,type:type,en:true,gain:0,learn:{}};if(type==='midi')c.filter=f||dflt();conns.push(c);return c}
   var stage=$('stage'),svg=$('wires'),insp=$('insp');
   var zoom=1,selNode='',selWire=null,els={},delId=null,multi=[];
   var ro=window.ResizeObserver?new ResizeObserver(function(){drawWires()}):null;
@@ -63,7 +63,7 @@
       if(c.type==='midi'){var f=c.filter;w.filter={ch:f.ch==='any'?0:+f.ch,lo:f.lo,hi:f.hi,tr:f.tr,pc:f.allow.pc,cc:f.allow.cc,pb:f.allow.pb,notes:f.allow.notes}}
       return w})};
     var s=JSON.stringify(g);
-    if(s!==lastGraph){lastGraph=s;markDirty();api.call('graph.set',g).catch(function(){})}
+    if(s!==lastGraph){lastGraph=s;markDirty();g.wires.forEach(function(w,i){if(w.type==='audio')w.gain=conns[i].gain||0});api.call('graph.set',g).catch(function(){})}
   }
   function portHtml(p,side,arr,idx){
     var partner=null;if(p.pg!==undefined)for(var k=0;k<arr.length;k++)if(arr[k]!==p&&arr[k].type===p.type&&arr[k].pg===p.pg)partner=arr[k];var first=!partner||arr.indexOf(p)<arr.indexOf(partner),paired=!!(partner&&p.on&&partner.on),grip='',ids='';
@@ -228,7 +228,7 @@
     if(m.act)t+=' → '+actWord(k,m.act);
     return d+' · '+c+' · '+t;
   }
-  var LB={power:'Power',bypass:'Bypass',gui:'Open GUI',enable:'Enable/disable',tap:'Set tempo (tap tempo)',closeall:'Close all plugin windows'};
+  var LB={gain:'Gain',power:'Power',bypass:'Bypass',gui:'Open GUI',enable:'Enable/disable',tap:'Set tempo (tap tempo)',closeall:'Close all plugin windows'};
   function ownName(o){return o===G?'Global':o.pa?'Wire '+(byId(o.a)?dispName(byId(o.a)):'?')+' → '+(byId(o.b)?dispName(byId(o.b)):'?'):dispName(o)}
   function ownerOf(kind,id){return kind==='g'?G:kind==='w'?wireById(+id):byId(id)}
   // Every action or parameter (a key) of an owner has a list of triggers. Old projects stored one trigger per key.
@@ -477,6 +477,28 @@
     var d=dialog('MIDI triggers',760,h,[{label:'Close',primary:true}]);
     d.body.querySelectorAll('[data-e]').forEach(function(b){b.addEventListener('click',function(){var r=rows[+b.dataset.e];d.close();openTrig(r.o,r.k,r.lb)})});
   }
+  // ---------- wire gain: -inf up to +12 dB, 0 dB (unchanged) at 75% of the slider's travel ----------
+  var G_OFF=-200;  // stored for -inf; the engine treats anything at or below -100 dB as silence
+  function gOff(db){return db<=-100}
+  function gToX(db){return gOff(db)?0:db>=0?0.75+0.25*Math.min(db,12)/12:0.01+0.74*(1-Math.sqrt(Math.max(-72,db)/-72))}
+  function gFromX(x){x=Math.max(0,Math.min(1,x));return x<0.01?G_OFF:x<=0.75?-72*Math.pow((0.75-x)/0.74,2):12*(x-0.75)/0.25}
+  function gText(db){return gOff(db)?'-inf dB':(Math.round(db*10)/10).toFixed(1)+' dB'}
+  function gShow(c){
+    if(selWire!==c.id)return;var r=document.getElementById('wgain'),o=document.getElementById('wgaino');
+    if(r)r.value=Math.round(gToX(c.gain||0)*1000);if(o)o.textContent=gText(c.gain||0);if(r)r.setAttribute('aria-valuetext',gText(c.gain||0));
+  }
+  function setGain(c,db){
+    db=gOff(db)?G_OFF:Math.round(Math.max(-72,Math.min(12,db))*10)/10;
+    if(c.gain===db)return;c.gain=db;gShow(c);markDirty();
+    api.call('wire.setGain',{id:c.id,db:db}).catch(function(){});
+  }
+  // a controller or pitch bend on "any value" sets the gain along the slider's curve; any other trigger mutes or restores it
+  function fireGain(c,b,m){
+    if((b.type==='cc'||b.type==='pb')&&b.val==='any'){setGain(c,gFromX(b.type==='cc'?m.val/127:(m.val+8192)/16383));return}
+    if(!edge(b,m))return;
+    if(gOff(c.gain||0)){setGain(c,c._pre===undefined?0:c._pre);say('Wire unmuted')}
+    else{c._pre=c.gain||0;setGain(c,G_OFF);say('Wire muted')}
+  }
   function fire(o,k,want){
     if(o===G){if(k==='tap')tapTempo();else if(k==='closeall')closeAllGuis();return}
     if(o.pa){if(k==='enable'){if(want!==undefined&&!!o.en===want)return;o.en=want===undefined?!o.en:want;say('Wire '+(o.en?'enabled':'disabled'));if(selWire===o.id)inspect();drawWires()}return}
@@ -522,6 +544,7 @@
         if(b.ch!=='any'&&b.ch!==m.ch)return;
         if(b.type!=='pb'&&b.num!==m.num)return;
         if(k.indexOf('p:')===0){firePar(o,k.slice(2),b,m);return}
+        if(o.pa&&k==='gain'){fireGain(o,b,m);return}
         if(shadowed(arr,b,m))return;
         if(edge(b,m))fire(o,k,b.act==='on'?true:b.act==='off'?false:undefined);
       })})});
@@ -693,7 +716,7 @@
       from.forEach(function(w){
         var f=w.filter?JSON.parse(JSON.stringify(w.filter)):undefined;
         var k=w.b===n.id?link(w.a,w.pa.slice(),c.id,w.pb.slice(),w.type,f):link(c.id,w.pa.slice(),w.b,w.pb.slice(),w.type,f);
-        k.en=w.en;
+        k.en=w.en;k.gain=w.gain||0;
       });
       selNode=c.id;multi=[];selWire=null;
       drawWires();inspect();markDirty();
@@ -747,13 +770,17 @@
         '<div class="mute" style="font-size:12px;margin:6px 0">Allow MIDI events</div><div class="supp"><label><input type="checkbox" id="s-pc"> Program changes</label><label><input type="checkbox" id="s-cc"> Controllers (CC)</label><label><input type="checkbox" id="s-pb"> Pitch bend</label><label><input type="checkbox" id="s-notes"> Notes</label></div>'+
         '<button class="btn" id="freset" style="margin-top:10px">Reset filters</button></fieldset>';
     }
-    h+='<h3 style="margin-top:14px">MIDI triggers</h3><table>'+lrow(c,'enable','Enable/disable')+'</table>';
+    if(c.type==='audio')h+='<div class="row" style="margin-top:14px"><label for="wgain">Gain <output id="wgaino" class="mono"></output></label><input id="wgain" type="range" min="0" max="1000" value="750" aria-valuetext="0.0 dB" title="Gain: -inf to +12 dB. Double-click to reset to 0 dB." style="width:100%;accent-color:var(--sel)"></div>';
+    h+='<h3 style="margin-top:14px">MIDI triggers</h3><table>'+lrow(c,'enable','Enable/disable')+(c.type==='audio'?lrow(c,'gain','Gain'):'')+'</table>';
     h+='<button class="btn danger" id="wdel" style="margin-top:12px;width:100%">Delete wire</button>';
     insp.innerHTML=h;
     document.getElementById('wt').textContent=dispName(byId(c.a))+' → '+dispName(byId(c.b));
     var wchEl=document.getElementById('wch');
     document.getElementById('wch').textContent=c.type==='midi'?(midiPorts(c.a,'out')>1||midiPorts(c.b,'in')>1?c.pa.map(function(p){return chName(c.a,p)}).join(', ')+' → '+c.pb.map(function(p){return chName(c.b,p)}).join(', '):''):(c.pa.length===1&&c.pb.length===2)?chName(c.a,c.pa[0])+' → '+c.pb.map(function(q){return chName(c.b,q)}).join(' + ')+' (mono signal sent to both)':c.pa.map(function(p,i){return chName(c.a,p)+' → '+chName(c.b,c.pb[Math.min(i,c.pb.length-1)])}).join(',  ');
     wchEl.hidden=!wchEl.textContent;
+    if(c.type==='audio'){var wg=document.getElementById('wgain');gShow(c);
+      wg.addEventListener('input',function(){setGain(c,gFromX(+wg.value/1000))});
+      wg.addEventListener('dblclick',function(){setGain(c,0)})}
     document.getElementById('wmon').addEventListener('click',function(){openMonitor(c.type==='midi'?'midi':'audio',c)});
     document.getElementById('wen').addEventListener('change',function(e){c.en=e.target.checked;say('Wire '+(c.en?'enabled':'disabled'));drawWires()});
     document.getElementById('wdel').addEventListener('click',function(){conns=conns.filter(function(x){return x!==c});selWire=null;say('Wire deleted');purgeMons();inspect();drawWires()});
@@ -1637,7 +1664,7 @@
       return plain({format:'rigorous-project',version:1,
         engine:{audio:settings.audio||null,midiInputs:ENAB_IN,midiOutputs:ENAB_OUT},tempo:T.bpm,
         view:{zoom:zoom,scrollLeft:cs.scrollLeft,scrollTop:cs.scrollTop},learn:cleanLearn(G.learn),
-        nodes:ns,connections:conns.map(function(c){var o={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en,learn:cleanLearn(c.learn)};if(c.filter)o.filter=c.filter;return o})});
+        nodes:ns,connections:conns.map(function(c){var o={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en,learn:cleanLearn(c.learn)};if(c.type==='audio'&&c.gain)o.gain=c.gain;if(c.filter)o.filter=c.filter;return o})});
     });
   }
   function doSave(saveAs){
@@ -1703,7 +1730,7 @@
         if(!byId(c.a)||!byId(c.b))return;
         var an=byId(c.a);
         if(c.type==='midi'&&an&&!an.io&&an.outs.some(function(q){return q.id==='mo0'}))c.pa=c.pa.map(function(p){return p==='m0'?'mo0':p});  // projects saved before the MIDI output had its own id
-        var w={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en!==false,learn:normL(c.learn)};if(c.type==='midi')w.filter=Object.assign(dflt(),c.filter||{});
+        var w={id:c.id,a:c.a,pa:c.pa,b:c.b,pb:c.pb,type:c.type,en:c.en!==false,gain:typeof c.gain==='number'?c.gain:0,learn:normL(c.learn)};if(c.type==='midi')w.filter=Object.assign(dflt(),c.filter||{});
         conns.push(w);cid=Math.max(cid,c.id+1);
       });
       G.learn=normL(obj.learn);

@@ -4,6 +4,7 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 
 ## 0.1.0 (unreleased)
 
+- Gain on audio wires: a slider from -inf to +12 dB (0 dB by default), controllable by MIDI.
 - Duplicate plugin button in the plugin properties panel.
 - Crash resilience: the app restarts a crashed audio engine, restores the project with the guilty plugin switched off, and keeps a recovery copy of the open project.
 - LV2 plugin support on Linux (audio, MIDI, parameters, saved state, worker, plugin windows for X11, GTK 2 and GTK 3 interfaces, the GTK ones through helper programs).

@@ -445,6 +445,7 @@ static json handle(const std::string& m, const json& p) {
   if (m == "plugin.sendMidi") { if (!g_engine->sendMidi(p["nodeId"], p["st"], p["d1"], p.value("d2", 0))) throw std::runtime_error("no such node"); return true; }
   if (m == "engine.panic") { g_engine->panic(); return true; }
   if (m == "transport.tempo") { g_engine->setTempo(p.value("bpm", 120.0)); return true; }
+  if (m == "wire.setGain") { g_engine->setWireGain(p["id"], p["db"].get<double>()); return true; }
   if (m == "graph.set") { g_engine->setGraph(p); return true; }
   if (m == "monitor.start") { g_engine->monitorStart(p["wire"], p["kind"], p.value("lanes", 1), p.value("ref", std::string())); return true; }
   if (m == "monitor.stop") { g_engine->monitorStop(p["wire"], p["kind"]); return true; }

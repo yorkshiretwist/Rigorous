@@ -1,4 +1,5 @@
 #include "engine.hpp"
+#include <cmath>
 #include "crash.hpp"
 #include "platform.hpp"
 #include <chrono>
@@ -437,6 +438,13 @@ NodeRT* Engine::byRef(const json& ref) {
 
 void Engine::setGraph(const json& g) { graphJson_ = g; rebuild(); }
 
+static float dbToLin(double db) { return db <= -100.0 ? 0.f : (float)std::pow(10.0, std::min(db, 12.0) / 20.0); }
+
+void Engine::setWireGain(int id, double db) {
+  auto it = wireState_.find(id);
+  if (it != wireState_.end()) it->second.tgt.store(dbToLin(db), std::memory_order_relaxed);
+}
+
 void Engine::rebuild() {
   auto* gr = new Graph();
   std::vector<WireRT> wires;
@@ -465,7 +473,9 @@ void Engine::rebuild() {
       auto m = mons_.find(wr.id);
       if (m != mons_.end()) wr.mon = m->second.get();
       auto ws = wireState_.find(wr.id);
-      if (ws == wireState_.end()) { WireState s0; s0.gain = wr.en ? 1.f : 0.f; s0.en = wr.en; ws = wireState_.emplace(wr.id, s0).first; }
+      float lin = dbToLin(w.value("gain", 0.0));
+      if (ws == wireState_.end()) { ws = wireState_.try_emplace(wr.id).first; ws->second.gain = wr.en ? lin : 0.f; ws->second.en = wr.en; }
+      ws->second.tgt.store(lin, std::memory_order_relaxed);
       wr.st = &ws->second;
       wires.push_back(wr);
     }
@@ -545,7 +555,7 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
       NodeRT* s = w.src;
       if (!w.midi) {
         // enabling or disabling a wire fades over about 5 ms instead of cutting, which would click
-        float target = w.en ? 1.f : 0.f, g0 = w.st->gain;
+        float target = w.en ? w.st->tgt.load(std::memory_order_relaxed) : 0.f, g0 = w.st->gain;
         if (g0 == 0.f && target == 0.f) {
           // a disabled wire carries silence; keep the monitor's time line moving
           if (w.mon && w.mon->audio.load(std::memory_order_relaxed)) {

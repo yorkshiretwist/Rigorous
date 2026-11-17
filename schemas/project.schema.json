@@ -50,6 +50,7 @@
           "b": { "type": "string" }, "pb": { "type": "array", "items": { "type": "string" } },
           "type": { "enum": ["audio", "midi"] },
           "en": { "type": "boolean" },
+          "gain": { "type": "number", "description": "Audio wires only: gain in dB, up to +12; -200 is -inf. Absent means 0 dB." },
           "filter": { "type": "object" },
           "learn": { "type": "object" }
         }
