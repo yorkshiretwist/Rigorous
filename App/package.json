@@ -17,7 +17,7 @@
     "dist:mac": "node scripts/sync-ui.mjs && electron-builder --mac --arm64 --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "^44.9.0",
+    "electron": "^45.3.2",
     "electron-builder": "^26.0.0"
   },
   "build": {
