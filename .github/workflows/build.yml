@@ -102,7 +102,7 @@ jobs:
       - name: LV2 host test (Linux; the window part runs on a virtual display)
         if: runner.os == 'Linux'
         run: |
-          cmake --build Engine/build --config Release --target rigorous-lv2-test test-lv2 test-lv2-ui test-lv2-gtk3-ui test-lv2-gtk2-ui rigorous-lv2-ui-gtk3 rigorous-lv2-ui-gtk2
+          cmake --build Engine/build --config Release --target rigorous-lv2-test test-lv2 test-lv2-ui test-lv2-ext-ui test-lv2-gtk3-ui test-lv2-gtk2-ui rigorous-lv2-ui-gtk3 rigorous-lv2-ui-gtk2
           xvfb-run -a Engine/build/rigorous-lv2-test Engine/build/RigorousLv2Test.lv2
 
       - name: Plugin windows test (Linux, X11 on a virtual display)

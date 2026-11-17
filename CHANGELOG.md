@@ -7,6 +7,8 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 - Duplicate plugin button in the plugin properties panel.
 - Crash resilience: the app restarts a crashed audio engine, restores the project with the guilty plugin switched off, and keeps a recovery copy of the open project.
 - LV2 plugin support on Linux (audio, MIDI, parameters, saved state, worker, plugin windows for X11, GTK 2 and GTK 3 interfaces, the GTK ones through helper programs).
+- LV2 plugins with an external window (the KXStudio `external-ui` extension, for example Yoshimi) now have a window.
+- Audio and MIDI monitors and the Performance window are separate windows (not panels in the main window): put them on any monitor, outside the main window. Their positions are remembered.
 - Preferences window, light and system themes, colour-blind-friendly wire colours.
 - Performance window: CPU, memory, audio load and per-plugin processing time.
 - Draggable wire ends; plugins with many outputs; plugins that output MIDI.

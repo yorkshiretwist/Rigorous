@@ -139,7 +139,23 @@ Display* display() { return g_dpy; }
 
 bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err) {
   auto it = g_wins.find(nodeId);
-  if (it != g_wins.end()) { bringToFront(it->second.win); return true; }
+  if (it != g_wins.end()) {
+    if (it->second.win) bringToFront(it->second.win); else it->second.p->guiRaise();
+    return true;
+  }
+  if (p->guiExternal()) {
+    // The plugin makes and manages its own window (it can be put anywhere, on any monitor): there is no frame of ours, only the entry
+    // that lets the window be closed from the app, and by the plugin itself.
+    int w = 0, h = 0;
+    bool resizable = false;
+    if (!p->guiOpen(nullptr, w, h, resizable)) { err = "the plugin could not open its window"; return false; }
+    Win entry;
+    entry.nodeId = nodeId; entry.p = p;
+    g_wins[nodeId] = entry;
+    p->requestResize = nullptr;
+    p->requestClose = [nodeId]() { close(nodeId, true); };
+    return true;
+  }
   if (!ensureDisplay(err)) return false;
   int screen = DefaultScreen(g_dpy);
   Window win = XCreateSimpleWindow(g_dpy, RootWindow(g_dpy, screen), x == INT_MIN ? 0 : x, y == INT_MIN ? 0 : y, 400, 300, 0, BlackPixel(g_dpy, screen), BlackPixel(g_dpy, screen));
@@ -197,13 +213,12 @@ void close(int nodeId, bool notify) {
   if (it == g_wins.end()) return;
   Win w = it->second;
   int x = 0, y = 0;
-  screenPosition(w.win, x, y);
+  if (w.win) screenPosition(w.win, x, y);
   g_wins.erase(it);
   w.p->requestResize = nullptr;
   w.p->requestClose = nullptr;
   w.p->guiClose();  // the plugin detaches before its parent window goes
-  XDestroyWindow(g_dpy, w.win);
-  XFlush(g_dpy);
+  if (w.win) { XDestroyWindow(g_dpy, w.win); XFlush(g_dpy); }
   if (notify && onClosed) onClosed(nodeId, x, y);
 }
 

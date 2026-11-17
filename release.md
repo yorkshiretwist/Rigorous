@@ -4,7 +4,7 @@ Thanks for trying Rigorous! This is an early release: it works, but expect rough
 
 # What's in this version
 
-- A patch canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors, auto layout and zoom. Drag a wire's end to move it to another port.
+- A patch canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors (in windows of their own, so they can go on any monitor), auto layout and zoom. Drag a wire's end to move it to another port.
 - Duplicate a plugin from its properties panel (same settings, a numbered name and the same wires).
 - Crash recovery: if a plugin crashes the audio engine, Rigorous restarts it, restores the project with that plugin switched off, and says which plugin it was. A backup of the open project is kept for the next start.
 - Plugin scanning in a separate process, power, bypass, rename, a parameter list, saved plugin state, plugins that output MIDI, and plugins with many outputs.
@@ -12,7 +12,7 @@ Thanks for trying Rigorous! This is an early release: it works, but expect rough
 - Save and open `.rigo` project files. Double-click a `.rigo` file to open it.
 - Preferences (theme, wire style, grid snap, autosave and more) and a Performance window (CPU, memory and per-plugin processing time).
 - Windows: plugin windows (with display-scaling handling), ASIO and WASAPI audio.
-- Linux: LV2 plugins (audio, MIDI and parameters; plugin windows for X11, GTK 2 and GTK 3 interfaces), plugin windows for VST3 and CLAP (X11, also under Wayland through XWayland), PulseAudio/PipeWire, ALSA and JACK audio, ALSA MIDI.
+- Linux: LV2 plugins (audio, MIDI and parameters; plugin windows for X11, GTK 2, GTK 3 and external interfaces such as Yoshimi's), plugin windows for VST3 and CLAP (X11, also under Wayland through XWayland), PulseAudio/PipeWire, ALSA and JACK audio, ALSA MIDI.
 - macOS: **untested** (the author has no Mac). The build includes the engine, CoreAudio, CoreMIDI and plugin hosting, but none of it has been confirmed to work on a real Mac. **Plugin windows are not available yet**: use the parameter list in the side panel. Reports from Mac users are welcome.
 
 Not yet: VST2 and AU plugins, LV2 on Windows and macOS, windows for LV2 plugins that use a Qt interface, sidechain inputs, plugin delay compensation, undo and redo.

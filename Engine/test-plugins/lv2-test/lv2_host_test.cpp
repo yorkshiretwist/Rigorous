@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
 
   // scanning
   auto descs = scanLv2File(bundle, err);
-  check("scan finds the three test plugins", descs.size() == 3, err + " " + std::to_string(descs.size()));
+  check("scan finds the four test plugins", descs.size() == 4, err + " " + std::to_string(descs.size()));
   const PluginDesc* d0 = nullptr;
   for (auto& d : descs) if (d.uid == "urn:rigorous:test:lv2") d0 = &d;
   check("scan: the X11 test plugin is there", d0 != nullptr);
@@ -151,6 +151,45 @@ int main(int argc, char** argv) {
     }
   } else {
     std::puts("skip the plugin window (no DISPLAY)");
+  }
+
+  // the external window (the plugin makes its own window): needs no display, the host only shows it, calls its run function and hides it
+  {
+    std::string base = "/tmp/rigorous-lv2-ext-" + std::to_string((long)getpid());
+    setenv("RIGOROUS_TEST_TICKS", base.c_str(), 1);
+    std::remove((base + ".ext").c_str());
+    auto q = loadLv2(bundle, "urn:rigorous:test:lv2:ext", err);
+    check("loads urn:rigorous:test:lv2:ext", q != nullptr, err);
+    if (q) {
+      q->prepare(48000, 512);
+      check("an external window is available", q->hasGui());
+      check("it is shown by the plugin itself, not in a window of the host", q->guiExternal());
+      bool gone = false;
+      x11gui::onClosed = [&](int id, int, int) { if (id == 3) gone = true; };
+      std::string gerr;
+      bool opened = x11gui::open(3, q.get(), "Rigorous LV2 external window test", 0, 0, 0, gerr);
+      check("the external window opens", opened, gerr);
+      if (opened) {
+        auto t0 = std::chrono::steady_clock::now();
+        while (!gone && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(3000)) {
+          std::vector<pollfd> fds;
+          size_t first = fds.size();
+          runloop::fillPoll(fds);
+          poll(fds.data(), (nfds_t)fds.size(), runloop::nextTimeoutMs(30));
+          runloop::dispatch(fds, first);
+          x11gui::processEvents();
+        }
+        check("the window closing itself closes it in the host", gone);
+        std::ifstream f(base + ".ext");
+        int shows = 0, runs = 0, hides = 0, events = 0;
+        f >> shows >> runs >> hides >> events;
+        check("the host shows the window", shows >= 1, std::to_string(shows));
+        check("the host calls its run function", runs >= 10, std::to_string(runs));
+        check("the host sends it the control values", events >= 1, std::to_string(events));
+        check("the host hides it when it closes", hides >= 1, std::to_string(hides));
+      }
+      x11gui::onClosed = nullptr;
+    }
   }
 
   // the GTK windows, shown by the helper programs next to this program (skipped when a helper was not built)

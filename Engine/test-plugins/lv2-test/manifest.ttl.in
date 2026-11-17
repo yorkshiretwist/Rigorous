@@ -32,3 +32,13 @@
     a ui:GtkUI ;
     ui:binary <rigorous_lv2_test_gtk2_ui@LIB_SUFFIX@> ;
     rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:ext>
+    a lv2:Plugin ;
+    lv2:binary <rigorous_lv2_test@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:extui>
+    a <http://kxstudio.sf.net/ns/lv2ext/external-ui#Widget> ;
+    ui:binary <rigorous_lv2_test_ext_ui@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .

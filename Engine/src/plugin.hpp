@@ -37,6 +37,9 @@ class Plugin {
   virtual bool guiOpen(HWND parent, int& w, int& h, bool& resizable) = 0;  // attach the plugin UI to a child of `parent`
   virtual void guiSize(int w, int h) = 0;                                  // the window was resized by the user
   virtual void guiClose() = 0;
+  // A plugin whose window is its own top-level window (an LV2 "external UI"): the host makes no window for it, and guiOpen is given no parent.
+  virtual bool guiExternal() { return false; }
+  virtual void guiRaise() {}  // show an already open window of that kind again, in front
   // The window moved to a monitor with a different DPI: tell the plugin and return the client size it wants.
   virtual bool guiDpi(UINT dpi, int& w, int& h) = 0;
   // audio thread

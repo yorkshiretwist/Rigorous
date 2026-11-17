@@ -1,5 +1,5 @@
 // Electron main process: starts the audio engine, bridges it to the renderer, and owns files, settings and the window.
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, screen } = require('electron');
 
 // Linux: Chromium runs with its normal defaults (sandbox and GPU on), the same as the MIDI Toolbox app, which draws fine on the
 // same machines. These are opt-in fallbacks for systems where that fails: RIGOROUS_NO_GPU=1 turns off GPU compositing, and
@@ -135,8 +135,30 @@ function createWindow() {
     show: false,
     width: 1480, height: 920, minWidth: 900, minHeight: 600,
     backgroundColor: '#101216', title: 'Rigorous', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
+  // The monitors and the Performance window are windows of their own (the page opens them with window.open), so they can be moved
+  // anywhere, onto other monitors, outside the main window. Nothing else may open a window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url !== '' && url !== 'about:blank') return { action: 'deny' };
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        autoHideMenuBar: true, backgroundColor: '#101216', icon: path.join(__dirname, 'icon.png'), minWidth: 300, minHeight: 180,
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+      },
+    };
+  });
+  win.webContents.on('did-create-window', (child) => {
+    // a remembered position may be on a monitor that is no longer there: bring such a window back onto a screen
+    const b = child.getBounds();
+    const seen = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) >= 120 && Math.min(b.y + b.height, a.y + a.height) - Math.max(b.y, a.y) >= 40;
+    });
+    if (!seen) child.center();
+  });
+  win.on('closed', () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy(); });
   if (process.platform === 'darwin') {
     // macOS needs a menu for Cmd+Q, Cmd+C and Cmd+V to work; the app draws its own menus inside the window.
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));

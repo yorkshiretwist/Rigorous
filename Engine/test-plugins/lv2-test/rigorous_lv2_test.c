@@ -68,9 +68,10 @@ static void deactivate(LV2_Handle h) { (void)h; }
 static void cleanup(LV2_Handle h) { free(h); }
 static const void* extension_data(const char* uri) { (void)uri; return NULL; }
 
-// three plugins with the same DSP, which differ in the kind of window they offer: X11, GTK 3 and GTK 2
-static const LV2_Descriptor descriptors[3] = {
+// four plugins with the same DSP, which differ in the kind of window they offer: X11, GTK 3, GTK 2 and external
+static const LV2_Descriptor descriptors[4] = {
     {"urn:rigorous:test:lv2", instantiate, connect_port, activate, run, deactivate, cleanup, extension_data},
     {"urn:rigorous:test:lv2:gtk3", instantiate, connect_port, activate, run, deactivate, cleanup, extension_data},
-    {"urn:rigorous:test:lv2:gtk2", instantiate, connect_port, activate, run, deactivate, cleanup, extension_data}};
-LV2_SYMBOL_EXPORT const LV2_Descriptor* lv2_descriptor(uint32_t index) { return index < 3 ? &descriptors[index] : NULL; }
+    {"urn:rigorous:test:lv2:gtk2", instantiate, connect_port, activate, run, deactivate, cleanup, extension_data},
+    {"urn:rigorous:test:lv2:ext", instantiate, connect_port, activate, run, deactivate, cleanup, extension_data}};
+LV2_SYMBOL_EXPORT const LV2_Descriptor* lv2_descriptor(uint32_t index) { return index < 4 ? &descriptors[index] : NULL; }

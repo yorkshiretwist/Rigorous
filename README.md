@@ -73,7 +73,7 @@ LV2 plugins are folders ending in `.lv2`. If yours live somewhere else, add that
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | VST3 and CLAP plugins | yes | yes | yes |
-| LV2 plugins | no | yes (windows for X11, GTK 2 and GTK 3 UIs; not Qt) | no |
+| LV2 plugins | no | yes (windows for X11, GTK 2, GTK 3 and external UIs such as Yoshimi's; not Qt) | no |
 | Plugin windows | yes | yes (X11) | **not yet** |
 | Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
 | MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |

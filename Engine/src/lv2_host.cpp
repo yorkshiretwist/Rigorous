@@ -2,8 +2,10 @@
 //
 // What is supported: audio ports, control ports (shown as parameters), CV ports (connected, but silent), atom ports that carry MIDI and
 // time (tempo), the worker, state (saved with the project), options, buf-size and log features, and plugin windows for plugins with an
-// X11UI (the window is a child of the host's X11 window, driven by the host's timers). Not supported: plugin windows for GTK, Qt and other
-// toolkit UIs (those plugins have no window here, but their parameters are still listed in the side panel), patch:Property parameters,
+// X11UI (the window is a child of the host's X11 window, driven by the host's timers), GTK 2 and 3 windows (shown by a helper program),
+// and "external" windows (the KXStudio external-ui extension, used by Yoshimi and others: the plugin makes its own top-level window, and
+// the host only shows and hides it and calls its run function from a timer). Not supported: Qt and other toolkit UIs (those plugins have
+// no window here, but their parameters are still listed in the side panel), patch:Property parameters,
 // presets, sidechain designations (a sidechain is just another input channel) and sample-accurate parameter automation.
 #include "plugin.hpp"
 
@@ -478,14 +480,20 @@ class Lv2Plugin : public Plugin {
 
   // ---- window (Linux, X11UI only)
 #ifdef __linux__
-  bool hasGui() override { return x11Ui() != nullptr || bridgeUi() != nullptr; }
+  bool hasGui() override { return x11Ui() != nullptr || bridgeUi() != nullptr || externalUi() != nullptr; }
+  // The window is the plugin's own (nothing of the host's to put it in) when there is no X11 or GTK window to show instead.
+  bool guiExternal() override { return x11Ui() == nullptr && bridgeUi() == nullptr && externalUi() != nullptr; }
+  void guiRaise() override { if (extWidget_ && extWidget_->show) extWidget_->show(extWidget_); }
 
   bool guiOpen(HWND parent, int& w, int& h, bool& resizable) override {
     if (uiHandle_ || bridge_) return true;
     const LilvUI* ui = x11Ui();
-    if (!ui) return bridgeOpen(parent, w, h, resizable);
+    const bool external = ui == nullptr && bridgeUi() == nullptr;
+    if (!ui && !external) return bridgeOpen(parent, w, h, resizable);
+    if (external) ui = externalUi();
+    if (!ui) return false;
     Display* dpy = x11gui::display();
-    if (!dpy) return false;
+    if (!dpy && !external) return false;
     const LilvNode* bin = lilv_ui_get_binary_uri(ui);
     const LilvNode* bun = lilv_ui_get_bundle_uri(ui);
     if (!bin || !bun) return false;
@@ -527,16 +535,36 @@ class Lv2Plugin : public Plugin {
     LV2_Feature fParent{LV2_UI__parent, uiParent_}, fResize{LV2_UI__resize, &uiResize_}, fIdle{LV2_UI__idleInterface, nullptr},
         fMap{LV2_URID__map, &g_map}, fUnmap{LV2_URID__unmap, &g_unmap}, fPort{LV2_UI__portMap, &uiPortMap_},
         fOpt{LV2_OPTIONS__options, uiOptions_.data()}, fInst{LV2_INSTANCE_ACCESS_URI, lilv_instance_get_handle(inst_)};
-    const LV2_Feature* feats[] = {&fParent, &fResize, &fIdle, &fMap, &fUnmap, &fPort, &fOpt, &fInst, nullptr};
+    // an external window tells the host through this when the user closes it (the current and the original names of the feature)
+    extHost_.ui_closed = [](void* c) { ((Lv2Plugin*)c)->externalClosed(); };
+    extHost_.plugin_human_id = name.c_str();
+    LV2_Feature fExt1{"http://kxstudio.sf.net/ns/lv2ext/external-ui#Host", &extHost_}, fExt2{"http://kxstudio.sf.net/ns/lv2ext/external-ui", &extHost_},
+        fExt3{"http://lv2plug.in/ns/extensions/ui#external", &extHost_};
+    std::vector<const LV2_Feature*> feats;
+    if (!external) { feats.push_back(&fParent); feats.push_back(&fResize); }
+    else { feats.push_back(&fExt1); feats.push_back(&fExt2); feats.push_back(&fExt3); }
+    for (const LV2_Feature* f : {&fIdle, &fMap, &fUnmap, &fPort, &fOpt, &fInst}) feats.push_back(f);
+    feats.push_back(nullptr);
 
     wantW_ = wantH_ = 0;
     LV2UI_Widget widget = nullptr;
-    uiHandle_ = desc->instantiate(desc, uri_.c_str(), bundlePath.c_str(), uiWrite, this, &widget, feats);
+    uiHandle_ = desc->instantiate(desc, uri_.c_str(), bundlePath.c_str(), uiWrite, this, &widget, feats.data());
     if (!uiHandle_ || !widget) { LOGF("LV2: the UI of %s did not start", name.c_str()); uiHandle_ = nullptr; closeUiLib(); return false; }
     uiWidget_ = (unsigned long)(uintptr_t)widget;
     if (desc->extension_data) {
       uiIdle_ = (const LV2UI_Idle_Interface*)desc->extension_data(LV2_UI__idleInterface);
       uiResizeExt_ = (const LV2UI_Resize*)desc->extension_data(LV2_UI__resize);
+    }
+    if (external) {
+      // the widget is a table of functions, not a window: show it, then call its run function from a timer
+      extWidget_ = (ExtWidget*)widget;
+      w = h = 0; resizable = false;
+      guiShown_ = true;
+      for (auto& up : ports_) up->uiSent = 1e30f;
+      pushUiValues();
+      if (extWidget_->show) extWidget_->show(extWidget_);
+      uiTimer_ = runloop::addTimer(this, this, 33, [this](int) { uiTick(); });
+      return true;
     }
     // the size the window asked for: its own window's size, else what it passed to the resize callback
     Window root; int x, y; unsigned bw, bh, bd;
@@ -576,6 +604,7 @@ class Lv2Plugin : public Plugin {
     if (!uiHandle_) { closeUiLib(); return; }
     guiShown_ = false;
     runloop::removeGroup(this);
+    if (extWidget_) { if (extWidget_->hide) extWidget_->hide(extWidget_); extWidget_ = nullptr; }
     if (uiDesc_ && uiDesc_->cleanup) uiDesc_->cleanup(uiHandle_);
     uiHandle_ = nullptr;
     uiIdle_ = nullptr; uiResizeExt_ = nullptr;
@@ -886,12 +915,22 @@ class Lv2Plugin : public Plugin {
       uisChecked_ = true;
       uis_ = lilv_plugin_get_uis(plug_);
       Node x11 = uriNode(world_, LV2_UI__X11UI);
+      Node ext1 = uriNode(world_, "http://kxstudio.sf.net/ns/lv2ext/external-ui#Widget"), ext2 = uriNode(world_, "http://lv2plug.in/ns/extensions/ui#external");
       if (uis_) LILV_FOREACH(uis, i, uis_) {
         const LilvUI* u = lilv_uis_get(uis_, i);
-        if (lilv_ui_is_a(u, x11)) { x11Ui_ = u; break; }
+        if (!x11Ui_ && lilv_ui_is_a(u, x11)) x11Ui_ = u;
+        if (!extUi_ && (lilv_ui_is_a(u, ext1) || lilv_ui_is_a(u, ext2))) extUi_ = u;
       }
     }
     return x11Ui_;
+  }
+  // A window the plugin makes for itself (see the top of the file).
+  const LilvUI* externalUi() { x11Ui(); return extUi_; }
+  // Called by the plugin when its window was closed. The window is closed here a moment later, not inside the plugin's own call.
+  void externalClosed() {
+    if (!guiShown_) return;
+    guiShown_ = false;
+    runloop::addTimer(this, this, 1, [this](int id) { runloop::removeTimer(id); if (requestClose) requestClose(); });
   }
   void closeUiLib() { if (uiLib_) { plat::closeLibrary(uiLib_); uiLib_ = nullptr; } uiDesc_ = nullptr; }
 
@@ -1005,6 +1044,7 @@ class Lv2Plugin : public Plugin {
     while (budget-- > 0 && uiFromDsp_.pop(port, msg)) {
       if (msg.size() >= sizeof(LV2_Atom)) sendPortEvent(port, (uint32_t)msg.size(), uEventTransfer_, msg.data());
     }
+    if (extWidget_ && extWidget_->run) extWidget_->run(extWidget_);
     if (uiHandle_ && uiIdle_ && uiIdle_->idle) uiIdle_->idle(uiHandle_);  // (a window that asks to be closed is closed with the window manager's button)
   }
 #endif
@@ -1050,6 +1090,11 @@ class Lv2Plugin : public Plugin {
   unsigned long bridgeXid_ = 0;
   LilvUIs* uis_ = nullptr;
   const LilvUI* x11Ui_ = nullptr;
+  const LilvUI* extUi_ = nullptr;
+  struct ExtWidget { void (*run)(ExtWidget*); void (*show)(ExtWidget*); void (*hide)(ExtWidget*); };  // LV2_External_UI_Widget
+  struct ExtHost { void (*ui_closed)(void* controller); const char* plugin_human_id; };                // LV2_External_UI_Host
+  ExtHost extHost_{};
+  ExtWidget* extWidget_ = nullptr;
   void* uiLib_ = nullptr;
   const LV2UI_Descriptor* uiDesc_ = nullptr;
   LV2UI_Handle uiHandle_ = nullptr;

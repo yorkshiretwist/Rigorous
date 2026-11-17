@@ -1060,6 +1060,39 @@
   // ---------- wire monitors: separate windows fed by the engine ----------
   var MONI='<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>';
   var mons=[],monZ=60,monN=0,monRun=false;
+  // Monitors and the Performance window are separate operating-system windows, so they can be put anywhere, on any monitor, outside the
+  // main window. Where and how big each kind was is remembered. If a window cannot be opened they float inside the main window instead.
+  var popSet=[];
+  function popSaved(key){try{var v=JSON.parse(localStorage.getItem('rigorous.pop.'+key));return v&&v.length===4&&v.every(isFinite)?v:null}catch(e){return null}}
+  function syncPop(p){
+    var s=document.documentElement.dataset,t=p.doc.documentElement.dataset;
+    ['theme','cb','motion'].forEach(function(k){if(t[k]!==s[k]){if(s[k]===undefined)delete t[k];else t[k]=s[k]}});
+  }
+  function popWindow(key,w,h,onClose){
+    var sv=popSaved(key),l,t;
+    if(sv){l=sv[0];t=sv[1];w=sv[2];h=sv[3]}
+    else{w+=16;h+=39;  // (the size asked for is the whole window, frame included)
+      l=Math.round((window.screenX||0)+Math.max(40,(window.outerWidth||1200)-w-80)+popSet.length*28);t=Math.round((window.screenY||0)+90+popSet.length*28)}
+    var pw=null;
+    try{pw=window.open('','_blank','popup=yes,width='+w+',height='+h+',left='+l+',top='+t)}catch(e){pw=null}
+    if(!pw)return null;
+    var links=[].map.call(document.querySelectorAll('link[rel=stylesheet]'),function(x){return '<link rel="stylesheet" href="'+x.href+'">'}).join('');
+    var d=pw.document;
+    d.open();d.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rigorous</title>'+links+'</head><body class="popbody"></body></html>');d.close();
+    var rec={pw:pw,doc:d,gone:false};
+    function finish(){
+      if(rec.gone)return;rec.gone=true;
+      popSet=popSet.filter(function(x){return x!==rec});
+      try{if(!pw.closed&&pw.outerWidth>100)localStorage.setItem('rigorous.pop.'+key,JSON.stringify([pw.screenX,pw.screenY,pw.outerWidth,pw.outerHeight]))}catch(e){}
+      onClose();
+    }
+    rec.close=function(){finish();try{pw.close()}catch(e){}};
+    rec.alive=function(){if(!rec.gone&&pw.closed)finish();return !rec.gone};
+    pw.addEventListener('pagehide',finish);
+    popSet.push(rec);syncPop(rec);
+    return rec;
+  }
+  window.addEventListener('pagehide',function(){popSet.slice().forEach(function(p){try{p.pw.close()}catch(e){}})});
   // A device node (audio in / main out) is monitored as a pseudo wire: id -1 or -2, one lane per channel (up to 16).
   var devMons={};
   function devPorts(n){return (n.id==='ain'?n.outs:n.ins).slice(0,16).map(function(p){return p.id})}
@@ -1069,32 +1102,45 @@
     var c=devMons[n.id]||(devMons[n.id]={dev:true,type:'audio',en:true,id:n.id==='ain'?-1:-2,a:n.id,b:n.id});c.pa=devPorts(n);return c}
   function monGone(m){if(!m.c.dev)return conns.indexOf(m.c)<0;var n=byId(m.c.a);return !n||(m.kind==='audio'&&devPorts(n).length!==m.lanes)}
   function monTitle(m){if(m.c.dev){var d=byId(m.c.a);return (m.kind==='midi'?'MIDI monitor':'Audio monitor')+' — '+(d?dispName(d):'?')}var a=byId(m.c.a),b=byId(m.c.b);return (m.kind==='midi'?'MIDI monitor':'Audio monitor')+' — '+(a?dispName(a):'?')+' → '+(b?dispName(b):'?')}
-  function closeMon(m){m.el.remove();mons=mons.filter(function(x){return x!==m});api.call('monitor.stop',{wire:m.c.id,kind:m.kind}).catch(function(){})}
+  function closeMon(m){
+    if(m.closing)return;m.closing=true;
+    m.el.remove();mons=mons.filter(function(x){return x!==m});
+    api.call('monitor.stop',{wire:m.c.id,kind:m.kind}).catch(function(){});
+    if(m.pop)m.pop.close();
+  }
   function openMonitor(kind,c){
     var ex=mons.filter(function(m){return m.c===c&&m.kind===kind})[0];
-    if(ex){ex.el.style.zIndex=++monZ;return}
-    var el=document.createElement('div'),m={kind:kind,c:c,el:el,paused:false,t0:performance.now(),count:0,title:''};
-    el.className='mwin';el.setAttribute('role','dialog');
-    el.style.left=Math.min(Math.max(8,innerWidth-620),120+(monN%5)*30)+'px';el.style.top=(90+(monN%5)*30)+'px';monN++;
-    el.style.width=(kind==='midi'?420:580)+'px';el.style.height=(kind==='midi'?330:Math.min(560,270+Math.max(0,c.pa.length-2)*44))+'px';el.style.zIndex=++monZ;
+    if(ex){if(ex.pop){try{ex.pop.pw.focus()}catch(e){}}else ex.el.style.zIndex=++monZ;return}
+    var m={kind:kind,c:c,paused:false,t0:performance.now(),count:0,title:''};
+    var mw=kind==='midi'?420:580,mh=kind==='midi'?330:Math.min(560,270+Math.max(0,c.pa.length-2)*44);
+    var pop=popWindow('mon-'+kind,mw,mh,function(){closeMon(m)});
+    var el=(pop?pop.doc:document).createElement('div');
+    m.el=el;m.pop=pop;m.pw=pop?pop.pw:null;
+    el.setAttribute('role','dialog');
+    if(pop)el.className='mwin pop';
+    else{
+      el.className='mwin';
+      el.style.left=Math.min(Math.max(8,innerWidth-620),120+(monN%5)*30)+'px';el.style.top=(90+(monN%5)*30)+'px';monN++;
+      el.style.width=mw+'px';el.style.height=mh+'px';el.style.zIndex=++monZ;
+    }
     el.innerHTML='<div class="title"><span class="mt"></span><button class="mx" aria-label="Close window" title="Close">×</button></div>'+
       (kind==='midi'?'<div class="mbar"><button class="btn mp">Pause</button><button class="btn mc">Clear</button><span class="mst mono"></span></div><div class="mhead mono"><span>Time</span><span>Event</span><span>Ch</span><span>Data</span></div><div class="mlog mono" tabindex="0"></div>'
         :'<div class="mbar"><span class="mono mute" style="font-size:11.5px">Last 10 seconds</span><span class="mst mono"></span></div><div class="mbody"><div class="mcv"><canvas></canvas></div><div class="mmeter"><canvas></canvas></div></div>');
-    document.body.appendChild(el);mons.push(m);
+    (pop?pop.doc:document).body.appendChild(el);mons.push(m);
     m.st=el.querySelector('.mst');m.log=el.querySelector('.mlog');m.cv=el.querySelector('canvas');m.mcv=el.querySelector('.mmeter canvas');
     m.lanes=1;
     if(kind==='audio'){m.N=1000;m.lanes=c.dev?c.pa.length:c.pa.length===2?2:1;m.mn=[];m.mx=[];for(var i=0;i<m.lanes;i++){m.mn.push(new Float32Array(m.N));m.mx.push(new Float32Array(m.N))}m.head=0;m.lv=[];m.pk=[];m.pkT=[];m.lt=performance.now();for(var j=0;j<m.lanes;j++){m.lv.push(-90);m.pk.push(-90);m.pkT.push(0)}el.querySelector('.mmeter').style.width=(m.lanes>4?170:40+m.lanes*22)+'px'}
     el.querySelector('.mx').addEventListener('click',function(){closeMon(m)});
-    el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
+    if(!pop)el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
     var mp=el.querySelector('.mp');if(mp){mp.addEventListener('click',function(){m.paused=!m.paused;mp.textContent=m.paused?'Resume':'Pause'});el.querySelector('.mc').addEventListener('click',function(){m.log.innerHTML='';m.count=0})}
     var tb=el.querySelector('.title');
-    tb.addEventListener('pointerdown',function(e){if(e.target.closest('.mx'))return;var x0=e.clientX,y0=e.clientY,l0=el.offsetLeft,t0=el.offsetTop;if(tb.setPointerCapture)tb.setPointerCapture(e.pointerId);
+    if(!pop)tb.addEventListener('pointerdown',function(e){if(e.target.closest('.mx'))return;var x0=e.clientX,y0=e.clientY,l0=el.offsetLeft,t0=el.offsetTop;if(tb.setPointerCapture)tb.setPointerCapture(e.pointerId);
       function mv(ev){el.style.left=Math.max(0,Math.min(innerWidth-80,l0+ev.clientX-x0))+'px';el.style.top=Math.max(0,Math.min(innerHeight-40,t0+ev.clientY-y0))+'px'}
       function up(){tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up)}
       tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);e.preventDefault()});
     api.call('monitor.start',{wire:c.id,kind:kind,lanes:m.lanes,ref:c.dev&&kind==='midi'?c.ref:undefined}).catch(function(e){say(e.message)});
     say((kind==='midi'?'MIDI':'Audio')+' monitor opened in a new window');
-    if(!monRun){monRun=true;requestAnimationFrame(monLoop)}
+    if(!monRun){monRun=true;setTimeout(monLoop,16)}
   }
   // ---------- Performance: CPU and memory of the interface, the audio engine and each plugin ----------
   // CPU is a percentage of one core. A plugin runs inside the audio engine, so its memory is part of the engine's: only its processing time can be told apart.
@@ -1102,21 +1148,25 @@
   function fmtMB(b){return b>=1073741824?(b/1073741824).toFixed(2)+' GB':Math.round(b/1048576)+' MB'}
   function bar(p){return '<span class="pbar"><i style="width:'+Math.max(0,Math.min(100,p))+'%"></i></span>'}
   function openPerf(){
-    if(perfWin){perfWin.el.style.zIndex=++monZ;return}
-    var el=document.createElement('div');el.className='mwin perf';el.setAttribute('role','dialog');el.setAttribute('aria-label','Performance');
-    el.style.left=Math.max(8,innerWidth-560)+'px';el.style.top='90px';el.style.width='520px';el.style.height='480px';el.style.zIndex=++monZ;
+    if(perfWin){if(perfWin.pop){try{perfWin.pop.pw.focus()}catch(e){}}else perfWin.el.style.zIndex=++monZ;return}
+    var w={el:null,timer:0,gone:false,pop:null};
+    var pop=popWindow('perf',540,600,function(){w.close()});
+    var el=(pop?pop.doc:document).createElement('div');el.className='mwin perf'+(pop?' pop':'');el.setAttribute('role','dialog');el.setAttribute('aria-label','Performance');
+    if(!pop){el.style.left=Math.max(8,innerWidth-560)+'px';el.style.top='90px';el.style.width='520px';el.style.height='480px';el.style.zIndex=++monZ}
+    if(pop)pop.doc.title='Performance';
     el.innerHTML='<div class="title"><span class="mt">Performance</span><button class="mx" aria-label="Close window" title="Close">×</button></div><div class="pbody" aria-live="off"><p class="mute" style="margin:0">Measuring...</p></div>';
-    document.body.appendChild(el);
-    var w=perfWin={el:el,timer:0,gone:false};
-    function close(){w.gone=true;clearInterval(w.timer);el.remove();perfWin=null}
-    el.querySelector('.mx').addEventListener('click',close);
-    el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
+    (pop?pop.doc:document).body.appendChild(el);
+    w.el=el;w.pop=pop;perfWin=w;
+    w.close=function(){if(w.gone)return;w.gone=true;clearInterval(w.timer);el.remove();perfWin=null;if(pop)pop.close()};
+    el.querySelector('.mx').addEventListener('click',w.close);
+    if(!pop)el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
     var tb=el.querySelector('.title');
-    tb.addEventListener('pointerdown',function(e){if(e.target.closest('.mx'))return;var x0=e.clientX,y0=e.clientY,l0=el.offsetLeft,t0=el.offsetTop;if(tb.setPointerCapture)tb.setPointerCapture(e.pointerId);
+    if(!pop)tb.addEventListener('pointerdown',function(e){if(e.target.closest('.mx'))return;var x0=e.clientX,y0=e.clientY,l0=el.offsetLeft,t0=el.offsetTop;if(tb.setPointerCapture)tb.setPointerCapture(e.pointerId);
       function mv(ev){el.style.left=Math.max(0,Math.min(innerWidth-80,l0+ev.clientX-x0))+'px';el.style.top=Math.max(0,Math.min(innerHeight-40,t0+ev.clientY-y0))+'px'}
       function up(){tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up)}
       tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);e.preventDefault()});
     function tick(){
+      if(pop&&!pop.alive())return;
       Promise.all([api.call('perf.get'),window.host.metrics?window.host.metrics():Promise.resolve([])]).then(function(r){
         if(w.gone)return;
         var e=r[0],ui=r[1]||[],uiCpu=0,uiRam=0,named={Browser:'Main process',Tab:'Window',GPU:'Graphics',Utility:'Helper'},rows=[];
@@ -1142,13 +1192,14 @@
   function purgeMons(){mons.slice().forEach(function(m){if(monGone(m))closeMon(m)})}
   function monLoop(){
     mons.slice().forEach(function(m){
-      if(monGone(m)){closeMon(m);return}
-      var t=monTitle(m);if(t!==m.title){m.title=t;m.el.querySelector('.mt').textContent=t;m.el.setAttribute('aria-label',t)}
+      if(monGone(m)||(m.pop&&!m.pop.alive())){closeMon(m);return}
+      if(m.pop)syncPop(m.pop);
+      var t=monTitle(m);if(t!==m.title){m.title=t;m.el.querySelector('.mt').textContent=t;m.el.setAttribute('aria-label',t);if(m.pop)m.pop.doc.title=t}
       var off=!m.c.dev&&isOff(m.c);
       if(m.kind==='midi')m.st.textContent=off?'Wire disabled: no events':(m.paused?'Paused':'Streaming')+' · '+m.count+' events';
       else{m.st.textContent=off?'Wire disabled: silence':m.c.dev?m.lanes+(m.lanes===1?' channel':' channels'):(m.lanes===2?'Stereo':'Mono');drawAudio(m,off)}
     });
-    if(mons.length)requestAnimationFrame(monLoop);else monRun=false;
+    if(mons.length)setTimeout(monLoop,16);else monRun=false;
   }
   var CCN={1:'Mod wheel',7:'Volume',11:'Expression',64:'Sustain',123:'All notes off',120:'All sound off'};
   api.on(function(name,p){
@@ -1185,7 +1236,7 @@
   }
   function drawAudio(m,off){
     var cv=m.cv,ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return;
-    var dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+    var dpr=(m.pw||window).devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
     if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
     var ax=18,top=4,lh=(h-ax-top)/m.lanes,left=34,pw=w-left-6;
@@ -1227,7 +1278,7 @@
   }
   function drawMeter(m,off){
     var cv=m.mcv,ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return;
-    var dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+    var dpr=(m.pw||window).devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
     if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
     meterLevels(m,off);
