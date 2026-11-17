@@ -6,7 +6,7 @@ How Rigorous is put together, how to build and test it on Windows, Linux and mac
 
 ```
 Rigorous/
-  Engine/     C++20 engine: audio, MIDI, graph, VST3 and CLAP hosting, scanner, plugin windows (Windows and Linux)
+  Engine/     C++20 engine: audio, MIDI, graph, VST3, CLAP and LV2 (Linux) hosting, scanner, plugin windows (Windows and Linux), crash reporting
   App/        Electron shell: starts the engine, bridges it to the UI, owns files, settings and packaging
   UI/         The renderer (plain JavaScript, no framework): canvas, inspector, dialogs, monitors
   schemas/    project.schema.json
@@ -39,7 +39,9 @@ Renderer (UI/)                          +  MIDI threads: one per input device
 | `gui_x11.cpp/.hpp`, `runloop.cpp/.hpp` | Linux plugin windows (X11, also under XWayland) and the `IRunLoop` (timers and file descriptors) that VST3 plugins expect from a host on Linux. |
 | `jack_dl.cpp` | Loads `libjack` when first used, so the engine starts on systems without JACK (only the JACK headers are needed to build). |
 | `engine.cpp/.hpp` | Audio devices (RtAudio), MIDI inputs (RtMidi), the graph, wire fades, monitors, MIDI learn tap. |
-| `vst3_host.cpp`, `clap_host.cpp` | One class per plugin format behind the `Plugin` interface in `plugin.hpp`. |
+| `vst3_host.cpp`, `clap_host.cpp`, `lv2_host.cpp` | One class per plugin format behind the `Plugin` interface in `plugin.hpp`. `lv2_host.cpp` (Linux, built when `RIGOROUS_LV2` is on) uses lilv: audio, control, CV and atom ports, MIDI and time atoms, worker, state (saved as base64 of lilv's Turtle text), options, and X11UI windows driven by the host's timers. LV2 windows: X11UI windows run in the engine; GtkUI and Gtk3UI windows are shown by helper programs (below); Qt windows are not hosted. |
+| `lv2_ui_bridge.c/.h` | The GTK window helper, built twice as `rigorous-lv2-ui-gtk2` and `rigorous-lv2-ui-gtk3` (CMake option `RIGOROUS_LV2_GTK`, needs `libgtk2.0-dev` and/or `libgtk-3-dev`; a version whose files are missing is skipped). A process can load only one GTK version and the engine uses no toolkit, so the engine (`UiBridge` in `lv2_host.cpp`) starts the helper for the plugin's toolkit and talks to it over its standard input and output with the small framed protocol in `lv2_ui_bridge.h`. The helper loads the plugin's window library, creates a `GtkPlug` in the host's X11 window (XEmbed), and passes control values, atom messages, resizes and URID lookups (the engine owns the URID table, because the plugin's DSP shares it). It exits when the pipe closes (`PR_SET_PDEATHSIG` too), and the engine closes the window if the helper dies. Windows that need `instance-access` cannot be shown this way (the plugin's memory is in the engine) and are skipped. |
+| `crash.cpp/.hpp` | Crash reporting: the engine wraps every call into plugin code in a `crash::Scope` and, if it dies (access violation, signal), writes the plugin's node id (or, during `plugin.add`, the plugin's file) to the file named by `RIGOROUS_CRASH_FILE`. See "Crash recovery" below. |
 | `platform.cpp/.hpp` | The things that differ per system: data folder, default plugin folders, running the scanner child, loading libraries. |
 
 Plugin windows exist on Windows (Win32) and Linux (X11); on macOS `hasGui()` is false and the UI hides the cog. Adding them there means an NSView host window.
@@ -52,9 +54,9 @@ Everywhere: Git, CMake 3.24 or newer, Node.js 24, a C++20 compiler.
 
 - **Windows:** Visual Studio 2022 or later with the "Desktop development with C++" workload.
 - **macOS:** Xcode command line tools (`xcode-select --install`).
-- **Linux (Debian/Ubuntu):** `sudo apt-get install build-essential cmake pkg-config libasound2-dev libpulse-dev libjack-jackd2-dev libx11-dev`. The JACK headers are optional (the JACK driver is left out without them); the X11 headers are needed for plugin windows.
+- **Linux (Debian/Ubuntu):** `sudo apt-get install build-essential cmake pkg-config libasound2-dev libpulse-dev libjack-jackd2-dev libx11-dev libgtk-3-dev libgtk2.0-dev`. The JACK headers are optional (the JACK driver is left out without them); the X11 headers are needed for plugin windows; the GTK packages are optional (without them LV2 plugins that have a GTK window have no window).
 
-The engine's third-party code (VST3 SDK, CLAP headers, RtAudio, RtMidi, nlohmann/json) is downloaded by CMake the first time you build.
+The engine's third-party code (VST3 SDK, CLAP headers, RtAudio, RtMidi, nlohmann/json and, on Linux, the LV2 headers with lilv, serd, sord, sratom and zix) is downloaded by CMake the first time you build. The LV2 libraries use meson upstream, so CMake only fetches their sources and compiles them into a small static library (`lv2deps`); nothing needs to be installed. CMake options: `-DRIGOROUS_LV2=OFF` builds without LV2 (it is off by default on Windows and macOS), `-DRIGOROUS_PULSE=OFF` builds without PulseAudio (Linux, if `libpulse-dev` is not installed), `-DRIGOROUS_LV2_GTK=OFF` builds without the GTK window helpers, `-DRIGOROUS_ASIO=OFF` builds without ASIO (Windows).
 
 ## Building and running
 
@@ -104,10 +106,23 @@ These need real hardware or plugins and are run by hand on a development machine
 | `engine-asio.mjs` | Lists drivers, opens an ASIO device briefly (Windows). |
 | `engine-gui.mjs`, `engine-guisize.mjs`, `engine-guimove.mjs` | Open plugin windows and report their sizes, including after moving between monitors (Windows). |
 | `engine-midi-out.mjs <engine> <plugin folder>` | A plugin's MIDI output reaches another plugin through a wire (uses the test plugins in `Engine/test-plugins`). |
+| `engine-crash.mjs <engine> <plugin folder>` | A plugin that crashes on purpose (`RigorousCrashTest.clap`): the engine ends and writes a report naming the plugin, both for a crash in a request and for a crash while loading. Needs no audio device. |
+| `rigorous-lv2-test <bundle>` (built from `Engine/test-plugins/lv2-test`) | The LV2 host without an audio device: scans and loads the test bundle `RigorousLv2Test.lv2`, runs audio and MIDI blocks through it, saves and restores state, and (if `DISPLAY` is set, for example under `xvfb-run`) opens its X11 window and checks the window is driven and its edits arrive, and does the same for the GTK 3 and GTK 2 windows through the helpers (checking the window sits inside the host window and that killing the helper closes the window). Linux. |
 | `engine-gui-x11.mjs` | Opens a plugin window under X11 (Linux; CI runs it under Xvfb). |
 | `engine-jack.mjs <engine> <plugin folder>` | Opens the JACK driver against a running JACK server and plays the MIDI test through it (Linux). |
 | `app-smoke.mjs <app exe>` | Starts the packaged app and checks the UI draws (used by CI; run under `xvfb-run` on Linux). |
 | `cdp.mjs` | Drives the running Electron app over the DevTools protocol (start it with `--remote-debugging-port=9335`). |
+
+## Crash recovery
+
+A plugin runs inside the engine process, so its crash ends the engine. What happens next:
+
+1. In the engine, `crash::Scope` records the node id of the plugin the audio thread, or the main thread, is inside (`engine.cpp` around `process()`, `main.cpp` around each request that has a `nodeId`, and the Windows plugin window procedure; `plugin.add` records the plugin's file instead). A handler (`SetUnhandledExceptionFilter` and `SIGABRT` on Windows; `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT` elsewhere) writes `{"node", "where", "reason"}` (or `"where":"load","path"`) to `RIGOROUS_CRASH_FILE` and ends the process.
+2. `App/electron/main.js` sees the engine exit without the app quitting, reads and deletes the report, starts a new engine (at most three times in a minute) and sends the page `engine.exit` (with `crash` and `restarting`) and, when the new engine is ready, `engine.restarted`.
+3. `UI/app.js` ("crash recovery") rebuilds the project: `serialize()` gives the structure (plugin states cannot be read from the dead engine, so they are filled in from the last snapshot, taken in the background every 30 seconds when something changed and also written to `recovery.rigo` in the app data folder), the guilty node is marked `crashed` (it becomes a placeholder, like a missing plugin), audio and MIDI are set up again, and `loadProject` loads everything into the new engine. A crash during a project load becomes a placeholder through the failed call and the load carries on in the new engine; a file that crashed while loading is remembered in `quarantine` for the session.
+4. `recovery.rigo` is removed when the app quits normally; if it is still there at the next start, the page offers to recover it.
+
+Not handled: a plugin that hangs (no crash, so no restart), and a crash on a thread the engine does not know about (the report then has no node, and everything is restored without blaming a plugin).
 
 ## Project files
 
@@ -115,7 +130,7 @@ These need real hardware or plugins and are run by hand on a development machine
 
 ## CI and releases
 
-- `.github/workflows/tests.yml` — on every push and pull request: the JavaScript parses and the unit tests pass.
+- `.github/workflows/tests.yml` — on a manual run and on a `v*` tag: the JavaScript parses and the unit tests pass.
 - `.github/workflows/build.yml` — on a manual run (Actions tab > rigorous-build > Run workflow) and on a `v*` tag, to save build minutes: builds the engine, smoke-tests it, packages the app on **Windows, Linux (Ubuntu 22.04, so only glibc 2.35 is needed) and macOS**, and uploads each as an artifact (the run > Artifacts). A tag starting with `v` also publishes a GitHub release, using `release.md` for the title and notes.
 
 To make a release on Windows run `release.cmd`: it asks for a commit message and version, commits, tags `vX.Y.Z` and pushes. The version in `App/package.json` is set from the tag during the build.

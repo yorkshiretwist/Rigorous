@@ -6,7 +6,7 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 
 - **Menu bar:** File, View, Engine and Help.
 - **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom. The **Panic** button is at the right end of the menu bar. **File > Recent files** is a fly-out listing the projects you opened most recently (10 by default; change it in Preferences).
-- **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click a group's title to fold or unfold it. Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** (top left) to show just those. **Scan...** is at the top right. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
+- **Left panel:** your plugins, with a search box and VST3 / CLAP filters (and an LV2 filter on Linux). The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click a group's title to fold or unfold it. Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** (top left) to show just those. **Scan...** is at the top right. Each plugin carries a coloured VST3, CLAP or LV2 tag. A **Scan for plugins...** button sits at the bottom.
 - **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
 - **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI trigger actions.
 - **Status bar:** what is selected, what Rigorous just did, and how many plugins and wires there are.
@@ -33,7 +33,7 @@ The audio input and output of the selected audio device are always on the canvas
 
 ## Finding and adding plugins
 
-Click **Scan for plugins...** (left panel, or Engine > Scan for plugins). Rigorous checks the standard folders (see the README) and any you add with **Add folder...**. Every folder in the list has a **Remove** button, including the standard ones. The **Default paths** drop-down puts the standard VST3 folders, the standard CLAP folders, or both, back in the list. Each file is examined in a separate process, with a 30 second limit, so a plugin that crashes or hangs is skipped and listed under "files that failed". Files that haven't changed since the last scan are skipped; tick "Rescan every file" to check everything again.
+Click **Scan for plugins...** (left panel, or Engine > Scan for plugins). Rigorous checks the standard folders (see the README) and any you add with **Add folder...**. Every folder in the list has a **Remove** button, including the standard ones. The **Default paths** drop-down puts the standard VST3 folders, the standard CLAP folders (on Linux, the standard LV2 folders too), or all of them, back in the list. LV2 plugins are folders ending in `.lv2` (a *bundle*, which can hold several plugins); on Linux Rigorous also looks in the folders in your `LV2_PATH`. Each file is examined in a separate process, with a 30 second limit, so a plugin that crashes or hangs is skipped and listed under "files that failed". Files that haven't changed since the last scan are skipped; tick "Rescan every file" to check everything again.
 
 Add a plugin by dragging it from the list onto the canvas, or by double-clicking it. The plugin's inputs appear on the left of its node and its outputs on the right.
 
@@ -73,6 +73,7 @@ Each plugin node has, at the top right, **Power** (turns the plugin off complete
 Select a plugin to see, on the right:
 
 - its **name** (type a different name to tell several copies of one plugin apart; clear it to go back to the real name),
+- a **Duplicate plugin** button, which adds a copy of the plugin: it has the same settings and state, the same power and bypass, a numbered name ("Name (2)", then "Name (3)"), and the same wires as the original, both into and out of it. The copy appears just below the original and is selected. MIDI triggers are not copied, because two plugins answering one controller is rarely what you want,
 - its **parameters**, with a filter box and a slider for each (Power and Bypass first, as switches),
 - **MIDI triggers** for Open GUI, and for Power, Bypass and every parameter (a cog on each row).
 
@@ -81,6 +82,8 @@ Select a plugin to see, on the right:
 Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). Windows opened by a MIDI-learned **Open GUI** trigger can instead open in the middle of the screen: turn on **Open windows from an Open GUI trigger centred and full screen** in **View > Preferences** (it is on by default). On Windows that is the main monitor; on Linux it is the monitor Rigorous is on (found through the window manager and RandR; if that cannot be told, the whole X11 screen). Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
 
 On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. The window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
+
+**LV2 plugins** (Linux) have a window when they provide an X11 interface, which most plugins from the LV2 community do, or a GTK 2 or GTK 3 interface. A GTK window is shown by a small helper program that Rigorous starts (`rigorous-lv2-ui-gtk3` or `rigorous-lv2-ui-gtk2`, installed next to Rigorous); it needs the GTK 2 or GTK 3 libraries on your computer, which a desktop with GTK programs already has. Because the helper is a separate program, a window that crashes cannot take Rigorous down: its window just closes. Plugins whose window needs access to the plugin's own memory (the `instance-access` feature), and plugins whose interface uses Qt, have no window yet: their parameters still show in the right panel, so you can play and automate them, but you cannot open their own editor. An LV2 plugin's parameters are its control ports; plugins that keep their settings in other ways (for example sample paths) save them in the project like any other plugin.
 
 ## MIDI triggers
 
@@ -123,12 +126,25 @@ Good to know:
 - A trigger for a device that isn't connected is shown in amber and doesn't fire.
 - While the learn window is open, existing triggers are paused. MIDI clock and other background messages are ignored.
 
+## If a plugin crashes
+
+Plugins run inside Rigorous's audio engine, so a plugin that crashes takes the engine down with it. Rigorous notices, starts a new engine, and rebuilds your project in it:
+
+- the plugin that crashed is **switched off and left on the canvas as an unavailable plugin** ("Crashed: switched off"), with its wires and its last saved settings, so the rest of your rig carries on;
+- a message says which plugin it was (when the engine could tell), and the engine log (Help > Where is the engine log?) has the details;
+- the project is marked as changed. **Save it** to keep the recovered version. To try the crashed plugin again, restart Rigorous and open the project, or delete it;
+- settings you changed *inside a plugin window* in the last half minute may be lost, because plugin settings are copied in the background, not continuously. Everything you did in Rigorous itself (wires, names, positions, power) is kept;
+- a plugin that crashes while it is loading is left out of the project for the rest of that session.
+
+Audio stops for a few seconds while this happens. If the engine stops three times in a minute, Rigorous stops restarting it and asks you to restart the app; the recovery copy of your project is still offered next time. Rigorous cannot rescue a plugin that freezes without crashing.
+
 ## Saving and opening
 
 - **Ctrl+S** (Cmd+S) saves; **Ctrl+Shift+S** saves under a new name; **Ctrl+O** opens; **Ctrl+N** starts a new project. Rigorous asks before throwing away unsaved changes.
 - **Double-click a `.rigo` file** (or pass it on the command line) to open it. If Rigorous is already running, the file opens in that window instead of starting a second copy.
 - A `.rigo` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI input and output devices were on.
 - If a plugin isn't installed where the file expects it, it comes back as a placeholder with its wires, and a message says so. Install the plugin and open the file again.
+- While Rigorous runs it keeps a recovery copy of the open project (about every 30 seconds, when something changed). If Rigorous ends without closing normally, it offers to recover that copy the next time it starts. See also [If a plugin crashes](#if-a-plugin-crashes).
 
 ## Tidying up
 
@@ -167,6 +183,6 @@ Good to know:
 - **No sound:** check that a wire runs from the plugin's output to **Main out**, that neither is powered off or bypassed, and that the wire is enabled. Open an **audio monitor** on the wire to see whether sound reaches it.
 - **Delay between a key and the sound:** use a smaller buffer, and on Windows use ASIO.
 - **Crackles:** use a larger buffer, close other audio programs, and on Windows with ASIO make sure no other program is using the interface.
-- **A plugin is missing from the list:** scan again, and add its folder under Scan for plugins > Add folder. Only VST3 and CLAP plugins appear.
+- **A plugin is missing from the list:** scan again, and add its folder under Scan for plugins > Add folder. Only VST3 and CLAP plugins appear (and LV2 on Linux). For LV2, add the folder that *contains* the `.lv2` folders.
 - **A plugin window is the wrong size (Windows):** close it and open it again. Tell us the plugin's name in an issue.
 - **The engine stopped:** the status bar says so. Restart Rigorous and send the engine log (Help > Where is the engine log?).

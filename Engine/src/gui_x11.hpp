@@ -4,7 +4,12 @@
 #ifdef __linux__
 #include "plugin.hpp"
 
+struct _XDisplay;  // Xlib's Display
+
 namespace x11gui {
+
+// The X server connection plugin windows use (null until a window has been opened).
+_XDisplay* display();
 
 // Called when the user closes a window (x, y: where it was on screen).
 extern std::function<void(int nodeId, int x, int y)> onClosed;

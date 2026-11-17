@@ -37,7 +37,8 @@
     var t=(project.path?baseName(project.path):'Untitled')+(project.dirty?' *':'')+' - Rigorous';
     if(host){host.setTitle(t);host.setDirty(project.dirty&&pref('confirmExit'))}document.title=t;
   }
-  function markDirty(){if(project.loading)return;if(!project.dirty){project.dirty=true;updateTitle()}}
+  var editSeq=0;  // counts edits, so the crash-recovery snapshot is only retaken when something changed
+  function markDirty(){if(project.loading)return;editSeq++;if(!project.dirty){project.dirty=true;updateTitle()}}
 
   // ---------- tempo ----------
   $('tempo').innerHTML='<span class="mute">Tempo</span><input class="bpm" type="number" min="20" max="300" step="0.1" data-bpm aria-label="Tempo in BPM"><span class="mute">BPM</span><button class="btn" data-t="tap" title="Tap to set the tempo. Right-click to set MIDI triggers.">Tap</button>';
@@ -89,7 +90,7 @@
     var btns=n.io?((n.id==='ain'||n.id==='aout'||n.id.indexOf('midi')===0)?'<div class="winbtns"><button class="wb pw'+(n.power?' on':'')+'" data-k="devpower" data-n="'+n.id+'" title="'+(n.power?'Turn this device off':'Turn this device on')+'" aria-label="Power" aria-pressed="'+!!n.power+'"><svg viewBox="0 0 24 24">'+P_PWR+'</svg></button><button class="wb" data-k="monitor" data-n="'+n.id+'" title="'+(n.id.indexOf('midi')===0?'MIDI':'Audio')+' monitor: watch this signal in its own window, even if nothing is wired to it" aria-label="'+(n.id.indexOf('midi')===0?'MIDI':'Audio')+' monitor"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></button></div>':''):'<div class="winbtns">'+(n.missing?'':wbtn(n,'power','Power',P_PWR,'pw')+wbtn(n,'bypass','Bypass',P_BYP,'by'))+wbtn(n,'delete','Delete',P_DEL,'x')+'</div>';
     var ctl='';
     var ft=n.io&&n.dn?'<div class="ft"><span class="status-warn">'+escapeHtml(n.dn)+'</span></div>':'';
-    if(n.f){ft='<div class="ft">'+(n.gui&&!n.missing?'<span class="ftl">':'<span>')+(n.missing?'<span class="status-warn">Missing: not installed</span>':n.rescan?'<span class="status-warn">Rescanning channels...</span>':!n.power?'<span>Powered off</span>':n.bypass?'<span class="status-warn">Bypassed</span>':'<span class="dot"></span>Running')+'</span>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>'}
+    if(n.f){ft='<div class="ft">'+(n.gui&&!n.missing?'<span class="ftl">':'<span>')+(n.missing?'<span class="status-warn">'+(n.crashed?'Crashed: switched off':'Missing: not installed')+'</span>':n.rescan?'<span class="status-warn">Rescanning channels...</span>':!n.power?'<span>Powered off</span>':n.bypass?'<span class="status-warn">Bypassed</span>':'<span class="dot"></span>Running')+'</span>'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>'}
     d.innerHTML='<div class="hd"><span class="n"></span>'+(n.f?'<span class="tag f-'+n.f+'">'+n.f+'</span>':'')+btns+'</div>'+ctl+'<div class="bd"><div class="col l">'+chList(n.ins,'in')+'</div><div class="col r">'+chList(n.outs,'out')+'</div></div>'+ft;
     d.querySelector('.n').textContent=dispName(n);d.querySelector('.n').title=n.name?'Plugin: '+n.t:'';
     d.style.setProperty('--sh',(n.sh||92)+'px');
@@ -544,8 +545,9 @@
     if(!n){insp.innerHTML='<h3>Nothing selected</h3><p class="mute">Click a node or a wire chip to see its properties.</p><h3 style="margin-top:14px">MIDI triggers</h3><div class="mute" style="font-size:11.5px;margin-bottom:4px">Global actions</div><table>'+lrow(G,'tap','Set tempo (tap tempo)')+lrow(G,'closeall','Close all plugin windows')+'</table>';
       return}
     if(n.io){insp.innerHTML='<h3>Device node</h3><h2></h2><p class="mute">Hardware connection. Change devices and channels in Audio and MIDI settings.</p><button class="btn" id="opensettings">Audio and MIDI settings...</button>';insp.querySelector('h2').textContent=n.t;$('opensettings').addEventListener('click',openSettings);return}
-    var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name">'+(n.gui&&!n.missing?guiBtn(n):'')+'</div>';
-    if(n.missing){h+='<p class="status-warn">This plugin could not be loaded. Its wires and settings are kept when you save.</p><p class="mono mute" style="font-size:11.5px;word-break:break-all">'+escapeHtml(n.path||'')+'</p><p class="mute" style="font-size:12px">'+escapeHtml(n.error||'')+'</p>'}
+    var h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="text" id="pname" class="nameinput" maxlength="40" autocomplete="off" aria-label="Plugin name">'+(n.gui&&!n.missing?guiBtn(n):'')+'</div><div style="margin:-4px 0 12px"><button class="btn" id="dupbtn" title="Add a copy of this plugin with the same settings, name suffix and wires">Duplicate plugin</button></div>';
+    if(n.crashed){h+='<p class="status-warn">This plugin crashed the audio engine, so Rigorous switched it off. Its wires and its last saved settings are kept when you save. Restart Rigorous and open the project again to try loading it again, or delete it.</p><p class="mono mute" style="font-size:11.5px;word-break:break-all">'+escapeHtml(n.path||'')+'</p>'}
+    else if(n.missing){h+='<p class="status-warn">This plugin could not be loaded. Its wires and settings are kept when you save.</p><p class="mono mute" style="font-size:11.5px;word-break:break-all">'+escapeHtml(n.path||'')+'</p><p class="mute" style="font-size:12px">'+escapeHtml(n.error||'')+'</p>'}
     else{
       if(n.ob&&n.ob.length>1){var cur=n.osh||n.auto;
         h+='<h3>Outputs</h3><div class="row"><label for="oshow">Outputs shown</label><select id="oshow">'+n.ob.map(function(end,i){return '<option value="'+end+'"'+(end===cur?' selected':'')+'>'+(i+1)+(i?' outputs':' output')+' ('+end+' ch)</option>'}).join('')+'</select></div><p class="mute" style="font-size:11.5px;margin-top:0">A plugin cannot tell Rigorous which outputs it has switched on, so choose here the same number as in the plugin. Wires to hidden outputs are kept.</p>';
@@ -559,6 +561,7 @@
     pn.addEventListener('focus',function(){pn.select()});
     pn.addEventListener('input',function(){var v=pn.value.trim();n.name=(v===''||v===n.t)?'':pn.value;var t=els[n.id].querySelector('.n');t.textContent=dispName(n);t.title=n.name?'Plugin: '+n.t:'';markDirty()});
     pn.addEventListener('blur',function(){if(pn.value.trim()==='')pn.value=n.t});
+    $('dupbtn').addEventListener('click',function(){duplicatePlugin(n)});
     var osel=$('oshow');
     if(osel)osel.addEventListener('change',function(){
       var v=+osel.value;n.osh=v===n.auto?0:v;
@@ -618,6 +621,7 @@
   }
   function newNode(o){
     o.power=o.power!==false;o.bypass=!!o.bypass;o.guiOpen=false;o.learn=normL(o.learn);
+    if(/^n\d+$/.test(o.id||''))nid=Math.max(nid,+o.id.slice(1)+1);  // a placeholder keeps its saved id: new nodes must not reuse it
     nodes.push(o);renderNode(o);return o;
   }
   // A plugin may have many output buses (a router has up to 16 stereo ones). A host cannot be told which the plugin has switched
@@ -642,6 +646,8 @@
     return addPluginRaw(desc,x,y,saved).then(function(r){if(own)busy(false);return r},function(e){if(own)busy(false);throw e});
   }
   function addPluginRaw(desc,x,y,saved){
+    // a plugin that crashed the engine (just now, or while loading earlier this session) is not loaded again: it stays as a placeholder
+    if(saved&&!saved.dup&&(saved.crashed||quarantine[desc.path]))return Promise.resolve(crashedPlaceholder(saved,desc));
     var p0={format:desc.format,path:desc.path,uid:desc.uid};
     return api.call('plugin.add',p0).then(function(info){
       var ports=pluginPorts(info,saved&&saved.outShown),pos=x===undefined?freePos():[x,y];
@@ -655,12 +661,47 @@
         if(els[n.id])renderNode(n);
         markDirty();return n});
     }).catch(function(e){
-      if(saved){
+      if(saved&&!saved.dup&&/engine stopped/.test(e.message))return crashedPlaceholder(saved,desc);  // the engine crashed while loading it
+      if(saved&&!saved.dup){
         var n=newNode({id:saved.id,t:saved.title||desc.name,f:desc.format,gui:false,missing:1,path:desc.path,uid:desc.uid,error:e.message,x:saved.x,y:saved.y,ins:(saved.ports&&saved.ports.ins)||[],outs:(saved.ports&&saved.ports.outs)||[],name:saved.name||'',power:saved.power!==false,learn:saved.learn||{},state:saved.state});
         return n;
       }
       say('Could not load '+desc.name+': '+e.message);return null;
     });
+  }
+  // The next free "Name (2)" among the plugin names on the canvas.
+  function copyName(n){
+    var base=dispName(n).replace(/\s+\(\d+\)$/,''),used={};
+    nodes.forEach(function(x){used[dispName(x)]=1});
+    for(var k=2;;k++){var c=base+' ('+k+')';if(!used[c])return c}
+  }
+  // Duplicate: the copy has the same plugin state, power, bypass and output setting, a numbered name, and the same wires as the
+  // original (inputs and outputs). MIDI triggers are not copied: two plugins answering one controller is rarely wanted.
+  function duplicatePlugin(n){
+    if(n.io||n.missing)return;
+    var btn=$('dupbtn');if(btn)btn.disabled=true;
+    var desc={format:n.f,path:n.path,uid:n.uid,name:n.t};
+    busy(true,'Duplicating '+dispName(n)+'...');
+    api.call('plugin.getState',{nodeId:n.eid}).catch(function(){return {}}).then(function(r){
+      var saved={dup:1,state:(r&&r.state)||'',name:copyName(n),power:n.power,bypass:n.bypass,outShown:n.osh,chH:n.sh,selfDpi:n.selfDpi,learn:{}};
+      var h=els[n.id]?els[n.id].offsetHeight:150;
+      return addPluginRaw(desc,n.x,n.y+h+28,saved);
+    }).then(function(c){
+      busy(false);
+      if(!c){if(btn)btn.disabled=false;return}
+      var from=conns.filter(function(w){return w.a===n.id||w.b===n.id});
+      from.forEach(function(w){
+        var f=w.filter?JSON.parse(JSON.stringify(w.filter)):undefined;
+        var k=w.b===n.id?link(w.a,w.pa.slice(),c.id,w.pb.slice(),w.type,f):link(c.id,w.pa.slice(),w.b,w.pb.slice(),w.type,f);
+        k.en=w.en;
+      });
+      selNode=c.id;multi=[];selWire=null;
+      drawWires();inspect();markDirty();
+      say('Duplicated '+dispName(n)+' as '+dispName(c)+(from.length?' with '+from.length+' wire'+(from.length>1?'s':''):''));
+    }).catch(function(e){busy(false);if(btn)btn.disabled=false;say('Could not duplicate '+dispName(n)+': '+e.message)});
+  }
+  function crashedPlaceholder(saved,desc){
+    return newNode({id:saved.id,t:saved.title||desc.name,f:desc.format,gui:false,missing:1,crashed:1,path:desc.path,uid:desc.uid,error:'',x:saved.x,y:saved.y,ins:(saved.ports&&saved.ports.ins)||[],outs:(saved.ports&&saved.ports.outs)||[],name:saved.name||'',power:saved.power!==false,learn:saved.learn||{},state:saved.state});
   }
   function removeNodeUi(n){
     if(n.guiOpen&&n.eid!==undefined)api.call('plugin.guiClose',{nodeId:n.eid}).catch(function(){});
@@ -1241,7 +1282,7 @@
   var scanUi=null,scanning=false;
   function allScanPaths(cb){
     api.call('scan.defaultPaths').then(function(d){
-      var gone=settings.removedDefaults||[],all=d.vst3.map(function(x){return {path:x,format:'vst3'}}).concat(d.clap.map(function(x){return {path:x,format:'clap'}}));
+      var gone=settings.removedDefaults||[],all=d.vst3.map(function(x){return {path:x,format:'vst3'}}).concat(d.clap.map(function(x){return {path:x,format:'clap'}})).concat((d.lv2||[]).map(function(x){return {path:x,format:'lv2'}}));
       cb({defaults:all.filter(function(x){return gone.indexOf(x.path)<0}),extra:(settings.scanPaths||[]).slice()});
     });
   }
@@ -1266,7 +1307,7 @@
     }
   });
   function openScan(){
-    var d=dialog('Scan for plugins',640,'<div class="scanlist" id="scpaths"></div><div class="sc-def"><button class="btn" id="scadd">Add folder...</button><select id="scdef" aria-label="Default paths"><option value="">Add default paths...</option><option value="vst3">VST3 folders</option><option value="clap">CLAP folders</option><option value="all">All formats</option></select></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="scforce"> Rescan every file (otherwise unchanged files are skipped)</label><div class="bar" style="margin-top:10px"><b id="scbar"></b></div><p class="mute mono" id="sctxt" style="font-size:11.5px;min-height:18px;margin:6px 0 0"></p><div id="scres"></div>',[{label:'Close'},{label:'Scan',primary:true,id:'scan',action:function(){startScan($('scforce').checked)}}]);
+    var d=dialog('Scan for plugins',640,'<div class="scanlist" id="scpaths"></div><div class="sc-def"><button class="btn" id="scadd">Add folder...</button><select id="scdef" aria-label="Default paths"><option value="">Add default paths...</option><option value="vst3">VST3 folders</option><option value="clap">CLAP folders</option>'+(engineInfo.lv2?'<option value="lv2">LV2 folders</option>':'')+'<option value="all">All formats</option></select></div><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0"><input type="checkbox" id="scforce"> Rescan every file (otherwise unchanged files are skipped)</label><div class="bar" style="margin-top:10px"><b id="scbar"></b></div><p class="mute mono" id="sctxt" style="font-size:11.5px;min-height:18px;margin:6px 0 0"></p><div id="scres"></div>',[{label:'Close'},{label:'Scan',primary:true,id:'scan',action:function(){startScan($('scforce').checked)}}]);
     scanUi=d;
     d.onclose=function(){scanUi=null};
     d.progress=function(pc,t){$('scbar').style.width=pc+'%';$('sctxt').textContent=t};
@@ -1286,7 +1327,7 @@
     $('scdef').addEventListener('change',function(e){
       var which=e.target.value;e.target.value='';if(!which)return;
       api.call('scan.defaultPaths').then(function(df){
-        var want=(which==='all'?df.vst3.concat(df.clap):df[which]),gone=settings.removedDefaults||[],back=want.filter(function(x){return gone.indexOf(x)>-1});
+        var want=(which==='all'?df.vst3.concat(df.clap,df.lv2||[]):df[which]||[]),gone=settings.removedDefaults||[],back=want.filter(function(x){return gone.indexOf(x)>-1});
         settings.removedDefaults=gone.filter(function(x){return want.indexOf(x)<0});saveSettings();
         d.status(back.length?'Added '+back.length+' default folder'+(back.length===1?'':'s')+'.':'Those default folders are already in the list.');paths();
       });
@@ -1619,7 +1660,7 @@
       var cs=$('canvas');
       if(obj.view){zoom=obj.view.zoom||1;if(window.phFit)window.phFit();cs.scrollLeft=obj.view.scrollLeft||0;cs.scrollTop=obj.view.scrollTop||0}
       addRecent(path);
-      busy(false);project.path=path;project.dirty=false;project.loading=false;updateTitle();setTimeout(function(){project.dirty=false;updateTitle()},300);
+      busy(false);project.path=path;project.dirty=false;project.loading=false;updateTitle();editSeq++;setTimeout(takeSnapshot,3000);setTimeout(function(){project.dirty=false;updateTitle()},300);
       selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();ensureIo();
       var missing=nodes.filter(function(n){return n.missing}).length;
       say('Opened '+baseName(path)+(missing?' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)':''));
@@ -1811,14 +1852,96 @@
     if(k==='s'){e.preventDefault();doSave(e.shiftKey)}else if(k==='o'){e.preventDefault();openProject()}else if(k==='n'){e.preventDefault();newProject()}
   });
   host.onMenu(function(name,p){if(name==='save-and-quit')doSave(false).then(function(ok){if(ok)host.quit()});else if(name==='open-file'&&p)openRecent(p)});
-  api.on(function(name,p){if(name==='engine.exit'){audioState={running:false,inputs:0,outputs:0};updateAudioPill();say('The audio engine stopped unexpectedly (see Help > Where is the engine log?)')}});
+  // ---------- crash recovery ----------
+  // A plugin that crashes takes the engine process down with it. The app (App/electron/main.js) notices, learns from the engine which
+  // plugin it was running, and starts a new engine. The page then rebuilds the project in the new engine, with the guilty plugin left
+  // out as a placeholder that keeps its wires and settings. Plugin settings come from a snapshot taken in the background, so changes
+  // made inside a plugin window since the last snapshot (about 30 seconds) are lost.
+  var snapSeq=-1,snap=null,recovering=false,quarantine={};  // quarantine: plugin files that crashed while loading (this session)
+  function takeSnapshot(){
+    if(project.loading||recovering||editSeq===snapSeq||!nodes.some(function(n){return !n.io&&!n.missing}))return;
+    var seq=editSeq;
+    serialize().then(function(o){snap=o;snapSeq=seq;host.writeRecovery(JSON.stringify(o))}).catch(function(){});
+  }
+  setInterval(takeSnapshot,30000);
+  function crashDialog(title,html){return dialog(title,460,html,[{label:'OK',primary:true,action:function(dd){dd.close()}}])}
+  // the state each plugin had at the last snapshot, for any plugin that could not be asked just now
+  function mergeStates(o){
+    if(!snap)return o;
+    var old={};(snap.nodes||[]).forEach(function(n){if(n.state)old[n.id]=n.state});
+    (o.nodes||[]).forEach(function(n){if(n.kind==='plugin'&&!n.state&&old[n.id])n.state=old[n.id]});
+    return o;
+  }
+  var restartCbs=[];
+  function onceRestarted(fn){restartCbs.push(fn)}
+  // audio and MIDI settings for a fresh engine
+  function reinitEngine(wasRunning){
+    var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
+    var p=(wasRunning||pref('autoStartAudio'))?api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill()}).catch(function(e){say('Audio could not restart: '+e.message)}):Promise.resolve();
+    return p.then(function(){return api.call('midi.inputs').then(function(a){AVAIL_IN=a.map(function(x){return x.name});return setMidi(ENAB_IN)})})
+      .then(function(){return api.call('midi.outputs').then(function(a){AVAIL_OUT=a.map(function(x){return x.name});return setMidiOut(ENAB_OUT)})})
+      .then(function(){return api.call('transport.tempo',{bpm:T.bpm}).catch(function(){})})
+      .then(function(){lastGraph='';ensureIo();drawWires();pushBindings()});
+  }
+  function onEngineExit(p){
+    var wasRunning=!!audioState.running,crash=p&&p.crash;
+    audioState={running:false,inputs:0,outputs:0};updateAudioPill();
+    var culprit=crash&&crash.node!=null?nodes.filter(function(n){return n.eid===crash.node&&!n.io})[0]:null;
+    if(crash&&crash.where==='load'&&crash.path)quarantine[crash.path]=1;
+    if(!p||!p.restarting){
+      busy(false);project.loading=false;recovering=false;
+      crashDialog('The audio engine keeps stopping','<p style="margin:0">The audio engine has stopped several times in a minute, so Rigorous has stopped restarting it. Save your work if you can, then restart Rigorous. Your project was backed up automatically, and Rigorous offers to recover it when it starts again.</p><p class="mute" style="font-size:12px">Details: Help &gt; Where is the engine log?</p>');
+      say('The audio engine keeps stopping: restart Rigorous');return;
+    }
+    var who=culprit?'"'+dispName(culprit)+'"':(crash&&crash.where==='load'?'a plugin that was loading':'a plugin');
+    say('The audio engine stopped (it was running '+who+'). Restarting...');
+    if(project.loading){
+      // a project is being opened: the plugin that was loading becomes a placeholder (its call failed) and the rest carry on in the new engine
+      onceRestarted(function(){return reinitEngine(wasRunning).then(function(){
+        if(crash&&crash.path)crashDialog('A plugin crashed while loading','<p style="margin:0"><b>'+escapeHtml(crash.path.split(/[\/]/).pop())+'</b> crashed the audio engine while it was loading. Rigorous restarted the engine and left that plugin out (it stays on the canvas as an unavailable plugin, with its wires and settings).</p><p class="mute" style="font-size:12px;margin-bottom:0">Details: Help &gt; Where is the engine log?</p>');
+      })});return;
+    }
+    if(recovering)return;
+    recovering=true;busy(true,'The audio engine stopped. Restoring your project...');
+    var path=project.path;
+    var built=serialize();   // the engine is gone, so plugin states come back empty and are filled in from the snapshot
+    onceRestarted(function(){
+      return built.then(function(o){
+        o=mergeStates(o);
+        if(culprit)(o.nodes||[]).forEach(function(n){if(n.id===culprit.id)n.crashed=true});
+        return reinitEngine(wasRunning).then(function(){return loadProject(o,path)});
+      }).then(function(){
+        recovering=false;busy(false);
+        setTimeout(function(){project.dirty=true;updateTitle();editSeq++},500);
+        var msg=culprit?'<p style="margin:0"><b>'+escapeHtml(dispName(culprit))+'</b> crashed the audio engine. Rigorous restarted the engine and restored your project, with that plugin switched off (it is still on the canvas with its wires, shown as unavailable).</p>':'<p style="margin:0">A plugin crashed the audio engine, and Rigorous could not tell which one. It restarted the engine and restored your project.</p>';
+        crashDialog('A plugin crashed',msg+'<p class="mute" style="font-size:12px;margin-bottom:0">Changes made inside plugin windows in the last half minute may be lost. Save the project to keep the recovered version. Details: Help &gt; Where is the engine log?</p>');
+        say(culprit?dispName(culprit)+' crashed and was switched off; the project was restored':'The project was restored after the audio engine stopped');
+      }).catch(function(e){recovering=false;busy(false);say('Could not restore the project: '+e.message)});
+    });
+  }
+  api.on(function(name,p){
+    if(name==='engine.exit')onEngineExit(p);
+    else if(name==='engine.restarted'){var cbs=restartCbs;restartCbs=[];cbs.reduce(function(pr,f){return pr.then(f)},Promise.resolve()).catch(function(e){say('Could not set up the new audio engine: '+e.message)})}
+  });
 
+  // Offers the project kept by the crash-recovery snapshot, when the last run of Rigorous did not end normally. Resolves true if it asked.
+  function recoveryOffer(){
+    return host.readRecovery().then(function(t){
+      if(!t)return false;
+      var o;try{o=JSON.parse(t)}catch(e){host.clearRecovery();return false}
+      if(!(o.nodes||[]).some(function(n){return n.kind==='plugin'})){host.clearRecovery();return false}
+      dialog('Recover your project?',460,'<p style="margin:0">Rigorous did not close properly last time. It kept a copy of the project that was open. Recover it? The recovered project opens as a new, unsaved project.</p>',[
+        {label:'Discard it',action:function(dd){host.clearRecovery();dd.close()}},
+        {label:'Recover',primary:true,action:function(dd){dd.close();host.clearRecovery();loadProject(o,null).then(function(){setTimeout(function(){project.dirty=true;updateTitle()},500)})}}]);
+      return true;
+    }).catch(function(){return false});
+  }
   // ---------- start up ----------
   function boot(){
     say('Starting the audio engine...');
     api.ready().then(function(){return host.getSettings()}).then(function(s){
       settings=s||{};applyVisual();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
-      return api.call('engine.info').then(function(i){engineInfo=i}).then(function(){return api.call('scan.list')});
+      return api.call('engine.info').then(function(i){engineInfo=i;var lc=$('chipLv2');if(lc&&i.lv2)lc.hidden=false}).then(function(){return api.call('scan.list')});
     }).then(function(d){
       scanData=d;list();
       var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
@@ -1841,7 +1964,10 @@
       var last=(settings.recent||[])[0];
       return (host.initialFile?host.initialFile():Promise.resolve(null)).then(function(init){
       if(init){last=init;return host.openProjectPath(init).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not open '+baseName(init))})}
-      if(pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not reopen '+baseName(last))});
+      // a copy of the last project is kept while Rigorous runs and removed when it closes normally: if it is still there, the last run ended badly
+      recoveryOffer().then(function(offered){
+        if(!offered&&pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not reopen '+baseName(last))});
+      });
       if(!scanData.plugins.length&&!settings.scanned){openScan();startScan(false)}
       else if(pref('rescanOnStart'))startScan(false);
       else say('Ready. '+scanData.plugins.length+' plugins known.'+(engineInfo.pluginWindows?'':' Plugin windows are not available on this system yet: use the parameter list in the side panel.'));

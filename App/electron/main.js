@@ -21,7 +21,13 @@ let readyResolve;
 const ready = new Promise((r) => { readyResolve = r; });
 let dirty = false;
 let forceQuit = false;
+let quitting = false;          // the app is closing: an engine that ends then is not a crash
 let logStream = null;
+let restartTimes = [];         // when the engine was last restarted after a crash, to stop a restart loop
+const MAX_RESTARTS = 3;        // allowed within RESTART_WINDOW_MS
+const RESTART_WINDOW_MS = 60000;
+const crashFile = () => path.join(app.getPath('userData'), 'crash.json');
+const recoveryFile = () => path.join(app.getPath('userData'), 'recovery.rigo');  // a copy of the open project for crash recovery
 
 function enginePath() {
   if (process.env.RIGOROUS_ENGINE) return process.env.RIGOROUS_ENGINE;
@@ -36,21 +42,36 @@ function uiIndex() {
   return fs.existsSync(packaged) ? packaged : path.join(__dirname, '..', '..', 'UI', 'index.html');
 }
 
-function startEngine() {
+// What the engine said just before it died (which plugin it was running), or null. See Engine/src/crash.hpp.
+function readCrashReport() {
+  try {
+    const r = JSON.parse(fs.readFileSync(crashFile(), 'utf8'));
+    fs.rmSync(crashFile(), { force: true });
+    return r;
+  } catch { return null; }
+}
+
+function startEngine(restart) {
   const exe = enginePath();
-  logStream = fs.createWriteStream(path.join(app.getPath('userData'), 'engine.log'), { flags: 'w' });
+  if (!logStream) logStream = fs.createWriteStream(path.join(app.getPath('userData'), 'engine.log'), { flags: 'w' });
+  else logStream.write('\n[main] ' + (restart ? 'restarting' : 'starting') + ' the engine\n');
+  try { fs.rmSync(crashFile(), { force: true }); } catch { /* ignore */ }
   if (!fs.existsSync(exe)) {
     dialog.showErrorBox('Rigorous', 'The audio engine was not found:\n' + exe);
     return;
   }
-  engine = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  engine = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, RIGOROUS_CRASH_FILE: crashFile() } });
+  const me = engine;
   engine.stderr.on('data', (d) => logStream.write(d));
   engine.stdin.on('error', () => { /* the engine has gone (EPIPE): the exit handler reports it */ });
   readline.createInterface({ input: engine.stdout }).on('line', (line) => {
     let m;
     try { m = JSON.parse(line); } catch { return; }
     if (m.event) {
-      if (m.event === 'ready') readyResolve(m.params);
+      if (m.event === 'ready') {
+        readyResolve(m.params);
+        if (restart && win && !win.isDestroyed()) win.webContents.send('engine:event', 'engine.restarted', m.params);
+      }
       if (win && !win.isDestroyed()) win.webContents.send('engine:event', m.event, m.params);
       return;
     }
@@ -59,12 +80,22 @@ function startEngine() {
     pending.delete(m.id);
     if (m.error) p.reject(new Error(m.error)); else p.resolve(m.result);
   });
-  engine.on('exit', (code) => {
-    logStream.write('\n[main] engine exited with code ' + code + '\n');
+  engine.on('exit', (code, signal) => {
+    if (engine !== me) return;
+    logStream.write('\n[main] engine exited with code ' + code + (signal ? ' (signal ' + signal + ')' : '') + '\n');
     for (const p of pending.values()) p.reject(new Error('The audio engine stopped'));
     pending.clear();
     engine = null;
-    if (win && !win.isDestroyed()) win.webContents.send('engine:event', 'engine.exit', { code });
+    if (quitting) return;
+    // An engine that ends by itself has crashed, usually inside a plugin. Say which (if it could tell), and start a new one: the page
+    // rebuilds the project in it. Not more than MAX_RESTARTS times a minute, so a plugin that crashes at start-up cannot loop forever.
+    const crash = readCrashReport();
+    if (crash) logStream.write('[main] crash report: ' + JSON.stringify(crash) + '\n');
+    const now = Date.now();
+    restartTimes = restartTimes.filter((t) => now - t < RESTART_WINDOW_MS);
+    const restarting = restartTimes.length < MAX_RESTARTS;
+    if (win && !win.isDestroyed()) win.webContents.send('engine:event', 'engine.exit', { code, crash, restarting });
+    if (restarting) { restartTimes.push(now); startEngine(true); }
   });
 }
 
@@ -199,12 +230,17 @@ app.whenReady().then(() => {
   ipcMain.handle('app:metrics', () => app.getAppMetrics().map((m) => ({
     pid: m.pid, type: m.type, name: m.name || '', cpu: m.cpu.percentCPUUsage, ram: (m.memory.workingSetSize || 0) * 1024,
   })));
+  // A copy of the open project, kept up to date by the page, so a crash can be recovered from (see "crash recovery" in UI/app.js).
+  ipcMain.handle('recovery:write', (e, text) => { try { fs.writeFileSync(recoveryFile(), text); return true; } catch { return false; } });
+  ipcMain.handle('recovery:read', () => { try { return fs.readFileSync(recoveryFile(), 'utf8'); } catch { return null; } });
+  ipcMain.handle('recovery:clear', () => { try { fs.rmSync(recoveryFile(), { force: true }); } catch { /* ignore */ } return true; });
   ipcMain.handle('app:logPath', () => path.join(app.getPath('userData'), 'engine.log'));
   createWindow();
 });
 
 app.on('window-all-closed', () => {
+  quitting = true;
   if (engine) { try { engine.stdin.end(); } catch (e) { /* ignore */ } setTimeout(() => { if (engine) engine.kill(); }, 800); }
   app.quit();
 });
-app.on('before-quit', () => { if (engine) { try { engine.kill(); } catch (e) { /* ignore */ } } });
+app.on('before-quit', () => { quitting = true; try { fs.rmSync(recoveryFile(), { force: true }); } catch { /* ignore */ } if (engine) { try { engine.kill(); } catch (e) { /* ignore */ } } });

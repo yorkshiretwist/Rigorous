@@ -26,7 +26,7 @@
           "id": { "type": "string" },
           "kind": { "enum": ["plugin", "audio-in", "audio-out", "midi-in", "midi-out"] },
           "x": { "type": "number" }, "y": { "type": "number" },
-          "format": { "enum": ["vst3", "clap"] },
+          "format": { "enum": ["vst3", "clap", "lv2"] },
           "device": { "type": "string", "description": "MIDI device name (midi-in and midi-out nodes)" },
           "path": { "type": "string" }, "uid": { "type": "string" }, "title": { "type": "string" }, "name": { "type": "string" },
           "power": { "type": "boolean" }, "bypass": { "type": "boolean" },

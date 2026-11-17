@@ -7,7 +7,7 @@ namespace plat {
 // Where Rigorous keeps the plugin cache (created if needed).
 std::string dataDir();
 
-// Folders searched for plugins by default. format is "vst3" or "clap".
+// Folders searched for plugins by default. format is "vst3", "clap" or "lv2".
 std::vector<std::string> defaultPluginDirs(const std::string& format);
 
 // Full path of this program.

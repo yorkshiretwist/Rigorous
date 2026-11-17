@@ -50,7 +50,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libpulse-dev libjack-jackd2-dev libx11-dev xvfb x11-utils pkg-config
+          sudo apt-get install -y libasound2-dev libpulse-dev libjack-jackd2-dev libx11-dev libgtk-3-dev libgtk2.0-dev xvfb x11-utils pkg-config
 
       - name: Set the version (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -91,6 +91,19 @@ jobs:
           cp -r "$(find Engine/build/VST3 -maxdepth 2 -name RigorousMidiTestVst3.vst3 | head -1)" midi-test-plugins/
           ls -R midi-test-plugins | head -20
           node tests/engine-midi-out.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PWD/midi-test-plugins"
+
+      - name: Crash reporting test (a plugin that crashes on purpose)
+        if: runner.os != 'macOS'
+        run: |
+          cmake --build Engine/build --config Release --target test-clap-crash
+          PLUGIN=$(find Engine/build -maxdepth 2 -name RigorousCrashTest.clap | head -1)
+          node tests/engine-crash.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PLUGIN"
+
+      - name: LV2 host test (Linux; the window part runs on a virtual display)
+        if: runner.os == 'Linux'
+        run: |
+          cmake --build Engine/build --config Release --target rigorous-lv2-test test-lv2 test-lv2-ui test-lv2-gtk3-ui test-lv2-gtk2-ui rigorous-lv2-ui-gtk3 rigorous-lv2-ui-gtk2
+          xvfb-run -a Engine/build/rigorous-lv2-test Engine/build/RigorousLv2Test.lv2
 
       - name: Plugin windows test (Linux, X11 on a virtual display)
         if: runner.os == 'Linux'

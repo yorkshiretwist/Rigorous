@@ -135,6 +135,8 @@ Win* byWindow(Window w) {
 
 }  // namespace
 
+Display* display() { return g_dpy; }
+
 bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, int center, std::string& err) {
   auto it = g_wins.find(nodeId);
   if (it != g_wins.end()) { bringToFront(it->second.win); return true; }
@@ -180,6 +182,7 @@ bool open(int nodeId, Plugin* p, const std::string& title, int x, int y, int cen
     XResizeWindow(g_dpy, f->second.win, (unsigned)cw, (unsigned)ch);
     XFlush(g_dpy);
   };
+  p->requestClose = [nodeId]() { close(nodeId, true); };
   if (center == 2 && resizable) {  // fill the monitor where the plugin allows its window to be resized: ask the window manager to maximise it
     Atom st = XInternAtom(g_dpy, "_NET_WM_STATE", False);
     Atom both[2] = {XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False), XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False)};
@@ -197,6 +200,7 @@ void close(int nodeId, bool notify) {
   screenPosition(w.win, x, y);
   g_wins.erase(it);
   w.p->requestResize = nullptr;
+  w.p->requestClose = nullptr;
   w.p->guiClose();  // the plugin detaches before its parent window goes
   XDestroyWindow(g_dpy, w.win);
   XFlush(g_dpy);
@@ -233,6 +237,7 @@ void processEvents() {
           Plugin* p = w->p;
           g_wins.erase(id);
           p->requestResize = nullptr;
+          p->requestClose = nullptr;
           p->guiClose();
           if (onClosed) onClosed(id, 0, 0);
         }

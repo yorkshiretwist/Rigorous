@@ -14,7 +14,7 @@ struct ParamInfo {
 };
 
 struct PluginDesc {
-  std::string format;    // "vst3" | "clap"
+  std::string format;    // "vst3" | "clap" | "lv2"
   std::string path;
   std::string uid;
   std::string name;
@@ -59,9 +59,14 @@ class Plugin {
   // Called when the plugin itself changes a parameter (its window was used): id and normalized value, or "*" when many changed (any thread).
   std::function<void(const std::string& id, double value)> onEdit;
   std::function<void(int w, int h)> requestResize;  // plugin asks for a different window size (main thread)
+  std::function<void()> requestClose;               // the plugin's window ended by itself and should be closed (main thread; set while the window is open)
 };
 
 std::unique_ptr<Plugin> loadVst3(const std::string& path, const std::string& uid, std::string& err);
 std::unique_ptr<Plugin> loadClap(const std::string& path, const std::string& uid, std::string& err);
+#ifdef RIGOROUS_HAS_LV2
+std::unique_ptr<Plugin> loadLv2(const std::string& bundlePath, const std::string& uri, std::string& err);
+std::vector<PluginDesc> scanLv2File(const std::string& bundlePath, std::string& err);  // the plugins in one .lv2 bundle folder
+#endif
 std::vector<PluginDesc> scanVst3File(const std::string& path, std::string& err);
 std::vector<PluginDesc> scanClapFile(const std::string& path, std::string& err);

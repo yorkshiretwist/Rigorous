@@ -86,7 +86,7 @@ input[type=search],input[type=text],input[type=number],select{width:100%;backgro
 .ptabs{display:flex;gap:2px;margin:0 0 8px;border:1px solid var(--line);border-radius:5px;padding:2px;background:var(--inset)}
 .ptabs button{flex:1;background:none;border:0;color:var(--mute);font:500 12px var(--body);padding:4px 6px;border-radius:3px;cursor:pointer}
 .ptabs button[aria-selected=true]{background:var(--panel2);color:var(--fg)}
-.chip.f-vst3.on{background:#8fb4ff22}.chip.f-clap.on{background:#e98bd222}
+.chip.f-vst3.on{background:#8fb4ff22}.chip.f-clap.on{background:#e98bd222}.chip.f-lv2.on{background:#9ad46a22}.chip[hidden]{display:none}
 .star{flex:none;background:none;border:0;padding:0 2px;font-size:15px;line-height:1;color:var(--mute);cursor:pointer}
 .star:hover,.starico{color:#f2c14e}
 .star.on,.starico.on{color:#f2c14e}

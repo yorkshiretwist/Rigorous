@@ -1,6 +1,6 @@
 # Rigorous
 
-Rigorous is a patch canvas for audio plugins, for **Windows**, **Linux** and **macOS**. Drop VST3 and CLAP plugins onto a canvas, draw wires for audio and MIDI between them and your audio interface, open each plugin's own window, and save the whole setup as a file.
+Rigorous is a patch canvas for audio plugins, for **Windows**, **Linux** and **macOS**. Drop VST3, CLAP and (on Linux) LV2 plugins onto a canvas, draw wires for audio and MIDI between them and your audio interface, open each plugin's own window, and save the whole setup as a file.
 
 It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
 
@@ -12,7 +12,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 
 ## What Rigorous does
 
-- **Hosts VST3 and CLAP plugins** (instruments and effects) on a free-form canvas. Drag them where you like.
+- **Hosts VST3, CLAP and LV2 plugins** (instruments and effects) on a free-form canvas. Drag them where you like. LV2 is supported on Linux. Duplicate a plugin, with its settings and wires, from its properties panel.
 - **Wires for audio and MIDI.** Audio wires go from output ports to input ports; MIDI wires from your keyboards to instruments. Stereo pairs are one box you drag as a whole (or just the L or R dot), and a mono port can feed one side of a pair or both.
 - **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
 - **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet (and untested).
@@ -26,6 +26,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Performance window** (View > Performance): CPU and memory use of Rigorous, the audio processing load, and the processing time of each plugin.
 - **Double-click a `.rigo` file** to open it in Rigorous (a second launch hands the file to the running copy).
 - **Scans safely.** Every plugin file is checked in a separate process, so a faulty plugin cannot crash the app.
+- **Recovers from plugin crashes.** If a plugin crashes while you play, Rigorous restarts the audio engine, reopens your project with that plugin switched off, and tells you which one it was. A backup of the open project is kept in case Rigorous itself ends badly.
 
 ![Rigorous with a MIDI monitor on a wire and the Performance window open, with the side panels hidden](docs/images/canvas2.png)
 
@@ -59,17 +60,20 @@ The full walkthrough is in the **[user guide](docs/user-guide.md)**.
 
 ### Where Rigorous looks for plugins
 
-| System | VST3 | CLAP |
-| --- | --- | --- |
-| Windows | `C:\Program Files\Common Files\VST3`, `%LOCALAPPDATA%\Programs\Common\VST3` | `C:\Program Files\Common Files\CLAP`, `%LOCALAPPDATA%\Programs\Common\CLAP` |
-| macOS | `/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/VST3` | `/Library/Audio/Plug-Ins/CLAP`, `~/Library/Audio/Plug-Ins/CLAP` |
-| Linux | `~/.vst3`, `/usr/lib/vst3`, `/usr/local/lib/vst3` | `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap` |
+| System | VST3 | CLAP | LV2 |
+| --- | --- | --- | --- |
+| Windows | `C:\Program Files\Common Files\VST3`, `%LOCALAPPDATA%\Programs\Common\VST3` | `C:\Program Files\Common Files\CLAP`, `%LOCALAPPDATA%\Programs\Common\CLAP` | not supported |
+| macOS | `/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/VST3` | `/Library/Audio/Plug-Ins/CLAP`, `~/Library/Audio/Plug-Ins/CLAP` | not supported |
+| Linux | `~/.vst3`, `/usr/lib/vst3`, `/usr/local/lib/vst3` | `~/.clap`, `/usr/lib/clap`, `/usr/local/lib/clap` | `~/.lv2`, `/usr/lib/lv2`, `/usr/local/lib/lv2`, `/usr/lib64/lv2`, and every folder in your `LV2_PATH` |
+
+LV2 plugins are folders ending in `.lv2`. If yours live somewhere else, add that folder with **Add folder...** in the scan dialog.
 
 ## What works on each system
 
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
 | VST3 and CLAP plugins | yes | yes | yes |
+| LV2 plugins | no | yes (windows for X11, GTK 2 and GTK 3 UIs; not Qt) | no |
 | Plugin windows | yes | yes (X11) | **not yet** |
 | Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
 | MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |
@@ -78,7 +82,7 @@ The full walkthrough is in the **[user guide](docs/user-guide.md)**.
 
 The macOS column shows what the code is written to do, not what has been seen working: treat every macOS entry as unconfirmed until someone with a Mac reports back.
 
-Not in 0.1.0 on any system: VST2, LV2 and AU plugins; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
+Not in 0.1.0 on any system: VST2 and AU plugins, and LV2 on Windows and macOS; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
 
 ## Having trouble?
 

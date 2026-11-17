@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('host', {
   version: () => ipcRenderer.invoke('app:version'),
   metrics: () => ipcRenderer.invoke('app:metrics'),
   logPath: () => ipcRenderer.invoke('app:logPath'),
+  writeRecovery: (text) => ipcRenderer.invoke('recovery:write', text),
+  readRecovery: () => ipcRenderer.invoke('recovery:read'),
+  clearRecovery: () => ipcRenderer.invoke('recovery:clear'),
   initialFile: () => ipcRenderer.invoke('app:initialFile'),
   onMenu: (fn) => { menuListeners.push(fn); },
 });

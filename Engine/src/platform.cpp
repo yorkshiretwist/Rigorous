@@ -71,6 +71,25 @@ std::string dataDir() {
 
 std::vector<std::string> defaultPluginDirs(const std::string& format) {
   std::vector<std::string> v;
+  if (format == "lv2") {
+    // where lilv looks by default (LV2_PATH overrides it); there is no standard folder on Windows beyond these
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, buf))) v.push_back(narrow(buf) + "\LV2");
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROGRAM_FILES_COMMON, nullptr, 0, buf))) v.push_back(narrow(buf) + "\LV2");
+#elif defined(__APPLE__)
+    v.push_back(homeDir() + "/.lv2");
+    v.push_back(homeDir() + "/Library/Audio/Plug-Ins/LV2");
+    v.push_back("/Library/Audio/Plug-Ins/LV2");
+#else
+    v.push_back(homeDir() + "/.lv2");
+    v.push_back("/usr/lib/lv2");
+    v.push_back("/usr/local/lib/lv2");
+    v.push_back("/usr/lib64/lv2");
+    if (const char* x = getenv("LV2_PATH")) { std::string s = x; size_t a = 0; while (a <= s.size()) { size_t b = s.find(':', a); if (b == std::string::npos) b = s.size(); if (b > a) v.push_back(s.substr(a, b - a)); a = b + 1; } }
+#endif
+    return v;
+  }
   bool vst3 = format == "vst3";
 #ifdef _WIN32
   wchar_t buf[MAX_PATH];

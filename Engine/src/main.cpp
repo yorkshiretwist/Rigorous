@@ -2,6 +2,7 @@
 // the plugin windows), the audio thread inside Engine, and a child-process plugin scanner.
 #include <set>
 #include "engine.hpp"
+#include "crash.hpp"
 #include "platform.hpp"
 #ifdef _WIN32
 #include <fcntl.h>
@@ -65,6 +66,7 @@ static void guiClosed(int nodeId, bool notify) {
 
 static LRESULT CALLBACK guiProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
   int id = (int)(intptr_t)GetWindowLongPtrW(h, GWLP_USERDATA);
+  crash::Scope crashScope(crash::g_mainNode, id ? id : crash::g_mainNode.load());  // the plugin's own window code runs inside this call (id is 0 until the window is set up)
   switch (m) {
     case WM_CLOSE: guiClosed(id, true); return 0;
     case WM_GETDPISCALEDSIZE: {
@@ -321,6 +323,12 @@ static bool scanInChild(const std::string& file, const std::string& format, json
 
 static std::atomic<bool> g_scanning{false};
 
+#ifdef RIGOROUS_HAS_LV2
+constexpr bool kHasLv2 = true;
+#else
+constexpr bool kHasLv2 = false;
+#endif
+
 static void scanWorker(std::vector<std::string> roots, bool force) {
   struct Item { std::string path, format; };
   std::vector<Item> items;
@@ -336,8 +344,8 @@ static void scanWorker(std::vector<std::string> roots, bool force) {
       if (ec) break;
       std::string ext = it->path().extension().string();
       std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-      if (ext == ".vst3" || ext == ".clap") {
-        items.push_back({pathStr(it->path()), ext == ".vst3" ? "vst3" : "clap"});
+      if (ext == ".vst3" || ext == ".clap" || (kHasLv2 && ext == ".lv2" && it->is_directory(ec))) {
+        items.push_back({pathStr(it->path()), ext == ".vst3" ? "vst3" : ext == ".clap" ? "clap" : "lv2"});
         if (it->is_directory(ec)) it.disable_recursion_pending();
       }
     }
@@ -412,12 +420,16 @@ static Plugin* needPlugin(const json& p) {
 }
 
 static json handle(const std::string& m, const json& p) {
+  // Tell the crash handler which plugin this request is about, so a crash inside the plugin can be blamed on it.
+  int scopeNode = crash::kNone;
+  if (p.is_object()) { auto it = p.find("nodeId"); if (it != p.end() && it->is_number_integer()) scopeNode = it->get<int>(); }
+  crash::Scope crashScope(crash::g_mainNode, scopeNode);
 #ifdef _WIN32
-  if (m == "engine.info") return {{"version", VERSION}, {"platform", "windows"}, {"pluginWindows", true}};
+  if (m == "engine.info") return {{"version", VERSION}, {"platform", "windows"}, {"pluginWindows", true}, {"lv2", kHasLv2}};
 #elif defined(__APPLE__)
-  if (m == "engine.info") return {{"version", VERSION}, {"platform", "macos"}, {"pluginWindows", false}};
+  if (m == "engine.info") return {{"version", VERSION}, {"platform", "macos"}, {"pluginWindows", false}, {"lv2", kHasLv2}};
 #else
-  if (m == "engine.info") return {{"version", VERSION}, {"platform", "linux"}, {"pluginWindows", true}};
+  if (m == "engine.info") return {{"version", VERSION}, {"platform", "linux"}, {"pluginWindows", true}, {"lv2", kHasLv2}};
 #endif
   if (m == "audio.devices") return g_engine->audioDevices();
   if (m == "audio.start") { std::string err; json r = g_engine->audioStart(p, err); if (!err.empty()) throw std::runtime_error(err); return r; }
@@ -438,7 +450,9 @@ static json handle(const std::string& m, const json& p) {
   if (m == "monitor.stop") { g_engine->monitorStop(p["wire"], p["kind"]); return true; }
   if (m == "plugin.add") {
     json info; std::string err;
+    std::snprintf(crash::g_loadPath, sizeof crash::g_loadPath, "%s", p["path"].get<std::string>().c_str());  // blamed if the plugin crashes while loading
     int id = g_engine->addPlugin(p["format"], p["path"], p["uid"], info, err);
+    crash::g_loadPath[0] = 0;
     if (!id) throw std::runtime_error(err.empty() ? "could not load the plugin" : err);
     return info;
   }
@@ -468,7 +482,7 @@ static json handle(const std::string& m, const json& p) {
   }
 #endif
   if (m == "gui.closeAll") { guiCloseAll(); return true; }
-  if (m == "scan.defaultPaths") return {{"vst3", plat::defaultPluginDirs("vst3")}, {"clap", plat::defaultPluginDirs("clap")}};
+  if (m == "scan.defaultPaths") return {{"vst3", plat::defaultPluginDirs("vst3")}, {"clap", plat::defaultPluginDirs("clap")}, {"lv2", kHasLv2 ? plat::defaultPluginDirs("lv2") : std::vector<std::string>()}};
   if (m == "scan.list") return cachedList();
   if (m == "scan.start") {
     if (g_scanning.exchange(true)) throw std::runtime_error("a scan is already running");
@@ -553,7 +567,12 @@ static int scanFileMode(const std::string& path, const std::string& format) {
   OleInitialize(nullptr);
 #endif
   std::string err;
-  std::vector<PluginDesc> d = format == "clap" ? scanClapFile(path, err) : scanVst3File(path, err);
+  std::vector<PluginDesc> d;
+  if (format == "clap") d = scanClapFile(path, err);
+#ifdef RIGOROUS_HAS_LV2
+  else if (format == "lv2") d = scanLv2File(path, err);
+#endif
+  else d = scanVst3File(path, err);
   json j;
   if (d.empty() && !err.empty()) j = {{"error", err}};
   else { j["plugins"] = json::array(); for (auto& x : d) j["plugins"].push_back(x.toJson()); }
@@ -567,6 +586,7 @@ int main(int argc, char** argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
   if (argc >= 4 && std::string(argv[1]) == "--scan-file") return scanFileMode(argv[2], argv[3]);
+  crash::install();
 #ifdef _WIN32
   _setmode(_fileno(stdout), _O_BINARY);
   _setmode(_fileno(stdin), _O_BINARY);

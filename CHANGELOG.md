@@ -4,6 +4,9 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 
 ## 0.1.0 (unreleased)
 
+- Duplicate plugin button in the plugin properties panel.
+- Crash resilience: the app restarts a crashed audio engine, restores the project with the guilty plugin switched off, and keeps a recovery copy of the open project.
+- LV2 plugin support on Linux (audio, MIDI, parameters, saved state, worker, plugin windows for X11, GTK 2 and GTK 3 interfaces, the GTK ones through helper programs).
 - Preferences window, light and system themes, colour-blind-friendly wire colours.
 - Performance window: CPU, memory, audio load and per-plugin processing time.
 - Draggable wire ends; plugins with many outputs; plugins that output MIDI.

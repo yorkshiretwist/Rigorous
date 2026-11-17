@@ -25,4 +25,9 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(built, path.join(out, exe));
 if (!win) chmodSync(path.join(out, exe), 0o755);
+// the helper programs that show the GTK windows of LV2 plugins (Linux), if they were built, go next to the engine
+for (const name of ['rigorous-lv2-ui-gtk3', 'rigorous-lv2-ui-gtk2']) {
+  const helper = path.join(path.dirname(built), name);
+  if (existsSync(helper)) { cpSync(helper, path.join(out, name)); chmodSync(path.join(out, name), 0o755); }
+}
 console.log('Engine copied to', out);

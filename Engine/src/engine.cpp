@@ -1,4 +1,5 @@
 #include "engine.hpp"
+#include "crash.hpp"
 #include "platform.hpp"
 #include <chrono>
 #include <cstring>
@@ -380,7 +381,13 @@ json Engine::nodeJson(NodeRT& n) {
 json Engine::describeNode(int id) { auto it = nodes_.find(id); return it == nodes_.end() ? json() : nodeJson(*it->second); }
 
 int Engine::addPlugin(const std::string& format, const std::string& path, const std::string& uid, json& info, std::string& err) {
-  std::unique_ptr<Plugin> p = format == "clap" ? loadClap(path, uid, err) : loadVst3(path, uid, err);
+  std::unique_ptr<Plugin> p;
+  if (format == "clap") p = loadClap(path, uid, err);
+#ifdef RIGOROUS_HAS_LV2
+  else if (format == "lv2") p = loadLv2(path, uid, err);
+#endif
+  else if (format == "vst3") p = loadVst3(path, uid, err);
+  else err = "this build cannot load " + format + " plugins";
   if (!p) return 0;
   if (!p->prepare(sr_, (int)block_)) { err = "the plugin refused to start (prepare failed)"; return 0; }
   if (p->numIn > 64 || p->numOut > 64) { err = "too many channels"; return 0; }
@@ -624,7 +631,7 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
           n->midiOut = n->midiIn;
           break;
         }
-        { BusyTimer pt(n->busyNs); n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, n->midiOut, t); }
+        { BusyTimer pt(n->busyNs); crash::Scope cs(crash::g_audioNode, n->id); n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, n->midiOut, t); }
         break;
       }
     }

@@ -1,0 +1,34 @@
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
+
+# three plugins with the same sound, which differ in the kind of window they offer
+<urn:rigorous:test:lv2>
+    a lv2:Plugin ;
+    lv2:binary <rigorous_lv2_test@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:gtk3>
+    a lv2:Plugin ;
+    lv2:binary <rigorous_lv2_test@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:gtk2>
+    a lv2:Plugin ;
+    lv2:binary <rigorous_lv2_test@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:ui>
+    a ui:X11UI ;
+    ui:binary <rigorous_lv2_test_ui@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:gtk3ui>
+    a ui:Gtk3UI ;
+    ui:binary <rigorous_lv2_test_gtk3_ui@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
+
+<urn:rigorous:test:lv2:gtk2ui>
+    a ui:GtkUI ;
+    ui:binary <rigorous_lv2_test_gtk2_ui@LIB_SUFFIX@> ;
+    rdfs:seeAlso <rigorous_lv2_test.ttl> .
