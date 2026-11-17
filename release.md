@@ -1,21 +1,25 @@
-# Rigorous 0.0.1
+# Rigorous 0.1.0
 
-Thanks for trying Rigorous! This is an early test build. Grab the file for your operating system below.
+Thanks for trying Rigorous! This is an early release: it works, but expect rough edges. Grab the file for your operating system below.
 
 # What's in this version
 
-- A patch canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors, auto layout and zoom.
-- Plugin scanning in a separate process, power, bypass, rename, a parameter list, and saved plugin state.
-- MIDI learn with device, value and channel choices.
-- Save and open `.rigorous` project files.
+- A patch canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors, auto layout and zoom. Drag a wire's end to move it to another port.
+- Plugin scanning in a separate process, power, bypass, rename, a parameter list, saved plugin state, plugins that output MIDI, and plugins with many outputs.
+- MIDI learn: any number of triggers per action or parameter, with device, value and channel choices, manual entry and in-place editing.
+- Save and open `.rigo` project files. Double-click a `.rigo` file to open it.
+- Preferences (theme, wire style, grid snap, autosave and more) and a Performance window (CPU, memory and per-plugin processing time).
 - Windows: plugin windows (with display-scaling handling), ASIO and WASAPI audio.
-- Linux and macOS: the engine, audio, MIDI and plugins. **Plugin windows are not available yet**: use the parameter list in the side panel.
+- Linux: plugin windows (X11, also under Wayland through XWayland), PulseAudio/PipeWire, ALSA and JACK audio, ALSA MIDI.
+- macOS: the engine, CoreAudio, CoreMIDI and plugins. **Plugin windows are not available yet**: use the parameter list in the side panel.
+
+Not yet: VST2, LV2 and AU plugins, sidechain inputs, plugin delay compensation, undo and redo.
 
 # Downloading and installing
 
-- **Windows**: download `Rigorous-0.0.1-windows-portable.exe` and double-click it. The exe is not code signed, so SmartScreen warns: choose **More info**, then **Run anyway**.
-- **Linux (64-bit)**: download `Rigorous-0.0.1-linux-x64.AppImage`, make it executable (`chmod +x Rigorous-*.AppImage`) and run it. If it won't start, try `./Rigorous-*.AppImage --appimage-extract-and-run`.
-- **macOS**: download `Rigorous-0.0.1-macos-arm64.zip` (Apple silicon) or `Rigorous-0.0.1-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
+- **Windows**: download `Rigorous-0.1.0-windows-portable.exe` and double-click it. The exe is not code signed, so SmartScreen warns: choose **More info**, then **Run anyway**.
+- **Linux (64-bit)**: download `Rigorous-0.1.0-linux-x64.AppImage`, make it executable (`chmod +x Rigorous-*.AppImage`) and run it. If it won't start, try `./Rigorous-*.AppImage --appimage-extract-and-run`.
+- **macOS**: download `Rigorous-0.1.0-macos-arm64.zip` (Apple silicon) or `Rigorous-0.1.0-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
 
 Each download has a matching checksum in `SHA256SUMS-<system>.txt`.
 

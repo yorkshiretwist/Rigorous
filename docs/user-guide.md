@@ -5,7 +5,7 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 ## The window
 
 - **Menu bar:** File, View, Engine and Help.
-- **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom. The **Panic** button is at the right end of the menu bar. **File > Recent files** is a fly-out listing the last two projects you opened.
+- **Toolbar:** Open and Save; the audio status (click it to open the settings); tempo and Tap; zoom. The **Panic** button is at the right end of the menu bar. **File > Recent files** is a fly-out listing the projects you opened most recently (10 by default; change it in Preferences).
 - **Left panel:** your plugins, with a search box and VST3 / CLAP filters. The tabs at the top group them by **Type** (Instruments and Effects), **Developer** (the company that made them) or **Folder** (where they are on disk). Click a group's title to fold or unfold it. Click the star beside a plugin to mark it as a favourite, and tick **Favourites only** (top left) to show just those. **Scan...** is at the top right. Each plugin carries a coloured VST3 or CLAP tag. A **Scan for plugins...** button sits at the bottom.
 - **Canvas (middle):** your plugins and wires. Scroll to move around; the zoom buttons (or **Zoom to fit**) change the view.
 - **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI trigger actions.
@@ -24,6 +24,10 @@ Open **Engine > Audio and MIDI settings** (or click the audio status in the tool
 - **MIDI outputs:** tick each synth or other device you want to send MIDI to. Each appears as a node with a MIDI input port; wire any MIDI output port to it (a keyboard, or a plugin that plays notes).
 
 Click **Apply**. If the device can't be opened, the message says why.
+
+### Which device panes are shown
+
+The audio input and output of the selected audio device are always on the canvas. A MIDI input or output has a pane only while it is enabled in **Engine > Audio and MIDI settings**; a disabled device that still has wires keeps its pane so the wires are not lost.
 
 ## Finding and adding plugins
 
@@ -44,6 +48,10 @@ A **port** is any audio or MIDI input or output. Audio ports are amber; MIDI por
 - **Mono ports** can go to a mono port, to either side of a stereo pair, or to the whole pair (the mono signal is sent to both). A whole stereo pair can't go to a single mono port: wire L or R on its own.
 - **Select a wire** by clicking it or the small icon in its middle. Press **Delete** to remove the selected wire.
 
+### Changing where a wire goes
+
+Select a wire and a dot appears at each end. Drag the start dot to another output, or the end dot to another input, and release on a valid port. Only the source or target changes: the wire keeps its MIDI filter, enable switch and MIDI triggers. Release anywhere else to leave it as it was.
+
 ### Wire properties
 
 Select a wire to see its properties on the right.
@@ -55,7 +63,7 @@ Select a wire to see its properties on the right.
 
 ## Plugins
 
-Each plugin node has, at the top right, **Power** (turns the plugin off completely: no audio, no MIDI), **Bypass** (passes audio and MIDI straight through) and **Delete** (asks first). At the bottom right is the cog that **opens the plugin's own window** (Windows only for now).
+Each plugin node has, at the top right, **Power** (turns the plugin off completely: no audio, no MIDI), **Bypass** (passes audio and MIDI straight through) and **Delete** (asks first). At the bottom right is the cog that **opens the plugin's own window** (Windows and Linux; not yet on macOS).
 
 Select a plugin to see, on the right:
 
@@ -65,7 +73,7 @@ Select a plugin to see, on the right:
 
 ### Plugin windows
 
-Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). Windows opened by a MIDI-learned **Open GUI** trigger can instead open in the middle of the screen: select nothing and tick **Open windows from an Open GUI trigger in the middle of the screen** under MIDI triggers. On Windows that is the main monitor; on Linux it is the monitor Rigorous is on (found through the window manager and RandR; if that cannot be told, the whole X11 screen). Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
+Plugin windows are ordinary windows, and a new one always opens in front. By default a window opens where you last had it (positions are saved with the project). Windows opened by a MIDI-learned **Open GUI** trigger can instead open in the middle of the screen: turn on **Open windows from an Open GUI trigger centred and full screen** in **View > Preferences** (it is on by default). On Windows that is the main monitor; on Linux it is the monitor Rigorous is on (found through the window manager and RandR; if that cannot be told, the whole X11 screen). Whether one can be resized is up to the plugin: some plugins have a fixed-size window. Windows follow your display scaling and re-fit when you move them to a monitor with different scaling. A few plugins (Soundtoys, for example) scale their own window to the screen; Rigorous recognises this when a window would not fit on its monitor and remembers it for that plugin.
 
 On Linux a plugin window is an X11 window (under Wayland it runs through XWayland, which every desktop that runs Electron apps has). Rigorous supplies the timers and event loop that Linux plugins expect from a host. The window manager's close button closes them. Click inside a plugin window before typing into it. Plugin windows are not available yet on macOS.
 
@@ -77,7 +85,7 @@ Next to each of these there is a **cog** button: grey when there are no triggers
 
 - **A plugin:** Power, Bypass and every parameter in the Parameters list (Power and Bypass are the first two entries and always show the plugin's state in Rigorous; the plugin's own Bypass parameter is replaced by them), and Open GUI.
 - **A wire:** Enable/disable.
-- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button, or the Power, Bypass and plugin window buttons, also opens their triggers. The option that opens windows from an Open GUI trigger centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized, is now in **View > Preferences** (on by default).
+- **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button, or the Power, Bypass and plugin window buttons, also opens their triggers. The option that opens windows from an Open GUI trigger centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized, is in **View > Preferences** (on by default).
 
 **View > Performance** opens a small window, updated every second, with the CPU and memory use of Rigorous: the interface (broken down by process), the audio engine, and the total. CPU is a percentage of one core (100% is one core fully busy). Below that is the **audio processing load**, the share of real time the audio callback spends working (near 100% means crackles), and the **processing time of each plugin**. Plugins run inside the audio engine, so per-plugin memory cannot be separated from the engine's and is not shown; time a plugin spends drawing its own window is not counted.
 
@@ -109,6 +117,7 @@ Good to know:
 ## Saving and opening
 
 - **Ctrl+S** (Cmd+S) saves; **Ctrl+Shift+S** saves under a new name; **Ctrl+O** opens; **Ctrl+N** starts a new project. Rigorous asks before throwing away unsaved changes.
+- **Double-click a `.rigo` file** (or pass it on the command line) to open it. If Rigorous is already running, the file opens in that window instead of starting a second copy.
 - A `.rigo` file stores every plugin (format, file, name, power and bypass, window position, and the plugin's **own saved state**, so presets and settings come back exactly), every wire with its filters, positions, tempo, zoom, learned MIDI triggers, and which MIDI input and output devices were on.
 - If a plugin isn't installed where the file expects it, it comes back as a placeholder with its wires, and a message says so. Install the plugin and open the file again.
 
@@ -131,15 +140,6 @@ Good to know:
 | Delete | Remove the selected wire |
 | Esc | Close a dialog, cancel MIDI learn, or close the plugin window that has the focus (a plugin that wants Escape for itself, for example to cancel a text edit, will close its window instead) |
 
-## Troubleshooting
-
-- **No sound:** check that a wire runs from the plugin's output to **Main out**, that neither is powered off or bypassed, and that the wire is enabled. Open an **audio monitor** on the wire to see whether sound reaches it.
-- **Delay between a key and the sound:** use a smaller buffer, and on Windows use ASIO.
-- **Crackles:** use a larger buffer, close other audio programs, and on Windows with ASIO make sure no other program is using the interface.
-- **A plugin is missing from the list:** scan again, and add its folder under Scan for plugins > Add folder. Only VST3 and CLAP plugins appear.
-- **A plugin window is the wrong size (Windows):** close it and open it again. Tell us the plugin's name in an issue.
-- **The engine stopped:** the status bar says so. Restart Rigorous and send the engine log (Help > Where is the engine log?).
-
 ## Preferences
 
 **View > Preferences** holds the options that apply to the whole app. They are saved with the app settings, not in a project, so every project uses the same ones. **Reset all preferences** puts them all back to their defaults.
@@ -151,10 +151,11 @@ Good to know:
 - **Appearance:** UI scale; theme (dark, light or follow the system); colour-blind-friendly wire colours (orange and blue, MIDI wires dashed); reduce motion.
 - **Housekeeping:** rescan for plugins on startup (off); number of recent files kept (10).
 
-## Which device panes are shown
+## Troubleshooting
 
-The audio input and output of the selected audio device are always on the canvas. A MIDI input or output has a pane only while it is enabled in **Engine > Audio and MIDI settings**; a disabled device that still has wires keeps its pane so the wires are not lost.
-
-## Changing where a wire goes
-
-Select a wire and a dot appears at each end. Drag the start dot to another output, or the end dot to another input, and release on a valid port. Only the source or target changes: the wire keeps its MIDI filter, enable switch and MIDI triggers. Release anywhere else to leave it as it was.
+- **No sound:** check that a wire runs from the plugin's output to **Main out**, that neither is powered off or bypassed, and that the wire is enabled. Open an **audio monitor** on the wire to see whether sound reaches it.
+- **Delay between a key and the sound:** use a smaller buffer, and on Windows use ASIO.
+- **Crackles:** use a larger buffer, close other audio programs, and on Windows with ASIO make sure no other program is using the interface.
+- **A plugin is missing from the list:** scan again, and add its folder under Scan for plugins > Add folder. Only VST3 and CLAP plugins appear.
+- **A plugin window is the wrong size (Windows):** close it and open it again. Tell us the plugin's name in an issue.
+- **The engine stopped:** the status bar says so. Restart Rigorous and send the engine log (Help > Where is the engine log?).

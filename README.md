@@ -4,7 +4,7 @@ Rigorous is a patch canvas for audio plugins, for **Windows**, **Linux** and **m
 
 It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
 
-> **Version 0.0.1 is an early test build.** Windows is the most complete. The Linux and macOS builds run the engine, audio, MIDI and plugins, but **plugin windows are not available there yet** (you edit plugins from the parameter list in the side panel). See [What works on each system](#what-works-on-each-system).
+> **Version 0.1.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). On macOS the engine, audio, MIDI and plugins work, but **plugin windows are not available yet** (you edit plugins from the parameter list in the side panel). See [What works on each system](#what-works-on-each-system).
 
 *AI USED*: Claude Code was used to write this app and its documentation. Please open an issue if you find errors, omissions or anything that needs clarifying.
 
@@ -14,16 +14,20 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Wires for audio and MIDI.** Audio wires go from output ports to input ports; MIDI wires from your keyboards to instruments. Stereo pairs are one box you drag as a whole (or just the L or R dot), and a mono port can feed one side of a pair or both.
 - **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
 - **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet.
+- **Plugins that play MIDI** (arpeggiators, sequencers) have a MIDI output port, and plugins with many outputs can show as many as you need.
 - **A plugin list you can organise.** Group by type, developer or folder; star your favourites and show only those; coloured VST3 and CLAP tags; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
 - **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
 - **MIDI triggers**: any number of triggers for Power, Bypass, every plugin parameter, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows, set with the cog button next to each. When you learn a trigger, Rigorous shows every version of the message it received (this device or any device, this value or any value for controllers, this channel or any; notes ignore velocity) and you choose. View > MIDI triggers lists them all.
 - **Save and open** `.rigo` project files containing every plugin's state, position, wiring and settings. Plugins that are missing on another machine stay on the canvas as placeholders, with their wires.
-- **Auto layout, zoom and zoom to fit** to tidy a busy canvas.
+- **Auto layout, zoom and zoom to fit** to tidy a busy canvas. Drag either end of a wire to move it to another port.
+- **Preferences** (View > Preferences): confirmations, grid snapping, wire style, light, dark or system theme, colour-blind-friendly wire colours, UI scale, reopening the last project, autosave and more.
+- **Performance window** (View > Performance): CPU and memory use of Rigorous, the audio processing load, and the processing time of each plugin.
+- **Double-click a `.rigo` file** to open it in Rigorous (a second launch hands the file to the running copy).
 - **Scans safely.** Every plugin file is checked in a separate process, so a faulty plugin cannot crash the app.
 
 ## Download
 
-Every push to this repository builds the app for all three systems. Open the repository's **Actions** tab, pick the latest run, and download the artifact for your system. Tagged versions are also published on the **Releases** page.
+Released versions are on the repository's **Releases** page. To try an unreleased build, open the **Actions** tab, pick a run of **rigorous-build** (they are started by hand, so there may not be a recent one), and download the artifact for your system.
 
 | System | File | Install |
 | --- | --- | --- |
@@ -66,9 +70,9 @@ The full walkthrough is in the **[user guide](docs/user-guide.md)**.
 | Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
 | MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |
 | Canvas, wires, monitors, MIDI learn, save and open | yes | yes | yes |
-| Tested by the author | yes | first test build | first test build |
+| Tested by the author | yes | lightly | lightly |
 
-Not in 0.0.1 on any system: VST2, LV2 and AU plugins; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo; re-reading a plugin's channel layout after it changes.
+Not in 0.1.0 on any system: VST2, LV2 and AU plugins; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
 
 ## Having trouble?
 
@@ -77,6 +81,8 @@ Open an issue on this repo with your system, the plugin's name and format, and w
 ## For developers
 
 Want to build Rigorous yourself, or curious how it works? See **[developers.md](developers.md)**.
+
+Want to help? See **[CONTRIBUTING.md](CONTRIBUTING.md)** (bug reports, testing on Linux and macOS, pull requests). Please also read the [Code of Conduct](CODE_OF_CONDUCT.md); security problems go through the [security policy](SECURITY.md). Changes between versions are in the [changelog](CHANGELOG.md).
 
 ## Licence
 

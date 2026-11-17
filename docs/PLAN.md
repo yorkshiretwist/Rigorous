@@ -1,8 +1,8 @@
-# Rigorous: plan (draft for approval)
+# Rigorous: original plan and design record
 
 A cross-platform host for audio plugins. Plugins sit on a free 2D canvas and are joined by wires (audio and MIDI). The whole setup saves to a file and reloads.
 
-Status: **plan and UI mockups only. No code yet.** UI mockups: `mockups/index.html` (also published as an Artifact).
+Status: **historical.** This was the plan written before any code, with the decisions made in review rounds; it is kept as a design record. The app now exists (version 0.1.0): see the notes at the end for where it differs from this plan, [developers.md](../developers.md) for how it is built, and the [README](../README.md) for what it does today. The UI mockups were scratch files and are not in the repository.
 
 ## Terminology
 
@@ -174,6 +174,8 @@ See the Decisions tab in the mockups. Summary:
 
 ## Version 0.0.1 build notes (what was built, and where it differs from the plan)
 
+Still true in 0.1.0 unless a later section says otherwise.
+
 Built as agreed: Windows only, VST3 and CLAP first, unsigned portable exe, GPL-3.0.
 
 - **Renderer:** plain JavaScript modules in `UI/`, reusing the approved mockup code, not Vue/Pinia/TypeScript. The Vue migration is deferred; the mockup logic is proven and a rewrite would have delayed the first test build.
@@ -185,13 +187,13 @@ Built as agreed: Windows only, VST3 and CLAP first, unsigned portable exe, GPL-3
 - **Plugin windows:** top-level Win32 windows owned by the engine (per-monitor DPI aware). The engine is started hidden, so windows are shown with an explicit `SetWindowPos(SWP_SHOWWINDOW)` (the first `ShowWindow` call would otherwise obey the hidden start-up flag).
 - **MIDI learn:** the engine reports raw device messages that match a binding (or any message while the learn window is open) and the message still flows on to the graph (monitors, port dots and wires see every message); the UI evaluates triggers (device, channel, value, edge rule) and runs the actions.
 - **Monitors:** the engine taps a wire only while a monitor window is open: post-filter MIDI events, and audio min/max peaks per 10 ms.
-- **Not in 0.0.1:** sidechain and extra buses, plugin MIDI output, delay compensation, port rescans, undo, VST2/LV2/AU, macOS/Linux builds.
+- **Not in 0.0.1:** sidechain and extra buses, plugin MIDI output, delay compensation, port rescans, undo, VST2/LV2/AU, macOS/Linux builds. (Plugin MIDI output and the macOS and Linux builds arrived later; see below.)
 - **Plugin window scaling (found in testing):** per VST3, the host sends the display scale (`setContentScaleFactor`) and then asks for the size. Soundtoys plugins already scale themselves and then scale again (EchoBoy Jr opened at 250% x 250%). This cannot be detected from the plugin's answers (a self-scaling plugin and a normal one give the same size ratios), so the engine uses two rules: vendor Soundtoys skips the scale call, and any window that does not fit on its monitor is reopened without the scale call and the plugin is remembered (`selfDpi`, in the app settings and the project). There is no per-plugin checkbox. If a plugin is found that scales itself and still fits on the screen, add its vendor to the list in `dpiSetting` (UI/app.js).
 
 ## Linux and macOS builds (added after the first Windows test build)
 
 - The engine now builds on Linux and macOS through `Engine/src/platform.cpp` (data folder, plugin folders, running the scanner child, loading libraries) and `#ifdef _WIN32` around the Win32 message loop and plugin windows. RtAudio uses ALSA and Pulse on Linux and CoreAudio on macOS; RtMidi uses ALSA and CoreMIDI.
-- **Plugin windows are not implemented on Linux and macOS** (`hasGui()` is false, the cog is hidden, the UI says so). They need an X11 or NSView host window; on Linux, VST3 also needs an `IRunLoop`.
-- JACK is not built (RtAudio would link libjack directly, and the engine must start on systems without it).
-- Packaging: AppImage on Ubuntu 22.04 (glibc 2.35), macOS zips for arm64 and x64 (ad hoc signed, not notarized), Windows portable exe. `build.yml` builds all three on every push; `v*` tags publish a release.
+- Plugin windows were not implemented on Linux and macOS at first. Linux now has them (`gui_x11.cpp` and an `IRunLoop` in `runloop.cpp`); macOS still does not (`hasGui()` is false, the cog is hidden, the UI says so).
+- JACK is supported on Linux: `jack_dl.cpp` loads libjack the first time it is used, so the engine still starts on systems without it.
+- Packaging: AppImage on Ubuntu 22.04 (glibc 2.35), macOS zips for arm64 and x64 (ad hoc signed, not notarized), Windows portable exe. `build.yml` builds all three (by hand or on a `v*` tag); `v*` tags publish a release.
 - The app was renamed from PluginHost to Rigorous; the project extension is now `.rigo`.

@@ -1,0 +1,44 @@
+name: Plugin problem
+description: A plugin does not scan, load, show its window or sound right in Rigorous
+labels: [plugin]
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin name, developer and version
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format
+      options: [VST3, CLAP]
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, Linux, macOS]
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: What goes wrong?
+      options:
+        - It is not in the plugin list, or it is listed under "files that failed"
+        - It crashes or freezes when added or opened
+        - Its window is missing, blank or the wrong size
+        - No sound, wrong sound or wrong ports
+        - Its parameters or saved state do not work
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What you did and what you saw. Does the plugin work in another host? Attach the engine log (Help > Where is the engine log?).
+    validations:
+      required: true

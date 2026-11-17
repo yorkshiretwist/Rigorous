@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/yorkshiretwist/Rigorous/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: User guide
+    url: https://github.com/yorkshiretwist/Rigorous/blob/main/docs/user-guide.md
+    about: The user guide and its troubleshooting section may already answer your question.

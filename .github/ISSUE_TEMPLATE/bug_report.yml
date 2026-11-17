@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in Rigorous does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the [user guide](https://github.com/yorkshiretwist/Rigorous/blob/main/docs/user-guide.md) (especially Troubleshooting) first.
+        **For a security problem, do not use this form**: see the security policy.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to reproduce it, as exactly as you can.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rigorous version
+      description: The version in the name of the file you downloaded.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: osversion
+    attributes:
+      label: System details
+      description: Version, and for Linux the distribution and whether you use X11 or Wayland.
+      placeholder: Windows 11 / Ubuntu 24.04 Wayland / macOS 15 Apple silicon
+  - type: input
+    id: audio
+    attributes:
+      label: Audio driver and device
+      placeholder: ASIO, Focusrite USB ASIO, 48000 Hz, 128 samples
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin name, format and version
+      description: If a plugin is involved (VST3 or CLAP).
+  - type: textarea
+    id: files
+    attributes:
+      label: Project file, engine log or screenshots
+      description: Attach the `.rigo` file if it may matter, and the engine log (Help > Where is the engine log?).

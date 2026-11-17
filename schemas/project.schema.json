@@ -10,7 +10,8 @@
       "type": "object",
       "properties": {
         "audio": { "type": ["object", "null"] },
-        "midiInputs": { "type": "array", "items": { "type": "string" } }
+        "midiInputs": { "type": "array", "items": { "type": "string" } },
+        "midiOutputs": { "type": "array", "items": { "type": "string" } }
       }
     },
     "tempo": { "type": "number", "minimum": 20, "maximum": 300 },
@@ -23,12 +24,16 @@
         "required": ["id", "kind", "x", "y"],
         "properties": {
           "id": { "type": "string" },
-          "kind": { "enum": ["plugin", "audio-in", "audio-out", "midi-in"] },
+          "kind": { "enum": ["plugin", "audio-in", "audio-out", "midi-in", "midi-out"] },
           "x": { "type": "number" }, "y": { "type": "number" },
           "format": { "enum": ["vst3", "clap"] },
+          "device": { "type": "string", "description": "MIDI device name (midi-in and midi-out nodes)" },
           "path": { "type": "string" }, "uid": { "type": "string" }, "title": { "type": "string" }, "name": { "type": "string" },
           "power": { "type": "boolean" }, "bypass": { "type": "boolean" },
           "state": { "type": "string", "description": "the plugin's own saved state (opaque)" },
+          "selfDpi": { "type": "boolean", "description": "the plugin scales its own window, so the host skips the scale call" },
+          "guiOpen": { "type": "boolean" }, "guiPos": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+          "chH": { "type": "number", "description": "height of the port lists in the node box" }, "outShown": { "type": "integer", "description": "number of outputs shown" },
           "ports": { "type": "object" },
           "learn": { "type": "object" }
         }
