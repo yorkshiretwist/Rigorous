@@ -11,7 +11,7 @@ Thanks for trying Rigorous! This is an early release: it works, but expect rough
 - Preferences (theme, wire style, grid snap, autosave and more) and a Performance window (CPU, memory and per-plugin processing time).
 - Windows: plugin windows (with display-scaling handling), ASIO and WASAPI audio.
 - Linux: plugin windows (X11, also under Wayland through XWayland), PulseAudio/PipeWire, ALSA and JACK audio, ALSA MIDI.
-- macOS: the engine, CoreAudio, CoreMIDI and plugins. **Plugin windows are not available yet**: use the parameter list in the side panel.
+- macOS: **untested** (the author has no Mac). The build includes the engine, CoreAudio, CoreMIDI and plugin hosting, but none of it has been confirmed to work on a real Mac. **Plugin windows are not available yet**: use the parameter list in the side panel. Reports from Mac users are welcome.
 
 Not yet: VST2, LV2 and AU plugins, sidechain inputs, plugin delay compensation, undo and redo.
 
@@ -19,7 +19,7 @@ Not yet: VST2, LV2 and AU plugins, sidechain inputs, plugin delay compensation, 
 
 - **Windows**: download `Rigorous-0.1.0-windows-portable.exe` and double-click it. The exe is not code signed, so SmartScreen warns: choose **More info**, then **Run anyway**.
 - **Linux (64-bit)**: download `Rigorous-0.1.0-linux-x64.AppImage`, make it executable (`chmod +x Rigorous-*.AppImage`) and run it. If it won't start, try `./Rigorous-*.AppImage --appimage-extract-and-run`.
-- **macOS**: download `Rigorous-0.1.0-macos-arm64.zip` (Apple silicon) or `Rigorous-0.1.0-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
+- **macOS** (untested): download `Rigorous-0.1.0-macos-arm64.zip` (Apple silicon) or `Rigorous-0.1.0-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
 
 Each download has a matching checksum in `SHA256SUMS-<system>.txt`.
 

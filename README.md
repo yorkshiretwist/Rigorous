@@ -4,7 +4,7 @@ Rigorous is a patch canvas for audio plugins, for **Windows**, **Linux** and **m
 
 It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
 
-> **Version 0.1.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). On macOS the engine, audio, MIDI and plugins work, but **plugin windows are not available yet** (you edit plugins from the parameter list in the side panel). See [What works on each system](#what-works-on-each-system).
+> **Version 0.1.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
 
 ![Rigorous: a MIDI keyboard wired to two plugins, a plugin chain wired to Main out, a MIDI wire selected with its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
 
@@ -15,7 +15,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Hosts VST3 and CLAP plugins** (instruments and effects) on a free-form canvas. Drag them where you like.
 - **Wires for audio and MIDI.** Audio wires go from output ports to input ports; MIDI wires from your keyboards to instruments. Stereo pairs are one box you drag as a whole (or just the L or R dot), and a mono port can feed one side of a pair or both.
 - **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
-- **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet.
+- **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet (and untested).
 - **Plugins that play MIDI** (arpeggiators, sequencers) have a MIDI output port, and plugins with many outputs can show as many as you need.
 - **A plugin list you can organise.** Group by type, developer or folder; star your favourites and show only those; coloured VST3 and CLAP tags; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
 - **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
@@ -37,12 +37,12 @@ Released versions are on the repository's **Releases** page. To try an unrelease
 | --- | --- | --- |
 | Windows | `Rigorous-<version>-windows-portable.exe` | No install: double-click it. |
 | Linux (64-bit) | `Rigorous-<version>-linux-x64.AppImage` | `chmod +x Rigorous-*.AppImage` then run it. |
-| macOS (Apple silicon and Intel) | `Rigorous-<version>-macos-arm64.zip` or `-x64.zip` | Unzip, then drag `Rigorous.app` somewhere (for example Applications). |
+| macOS (Apple silicon and Intel), **untested** | `Rigorous-<version>-macos-arm64.zip` or `-x64.zip` | Unzip, then drag `Rigorous.app` somewhere (for example Applications). |
 
 Artifacts from the Actions tab are downloaded as a `.zip` containing the file above, so unzip that first. A few things to know:
 
 - **Windows:** the exe is not code signed, so SmartScreen warns. Choose **More info**, then **Run anyway**.
-- **macOS:** the app is not notarized. The first time, **right-click it and choose Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /path/to/Rigorous.app` once.
+- **macOS:** this build has not been tested on a real Mac. The app is not notarized. The first time, **right-click it and choose Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /path/to/Rigorous.app` once.
 - **Linux:** AppImages need FUSE. If yours does not run, try `./Rigorous-*.AppImage --appimage-extract-and-run`. If the window is black or the app will not start, try `RIGOROUS_NO_GPU=1 ./Rigorous-*.AppImage`, or `./Rigorous-*.AppImage --no-sandbox`. You need ALSA (and PulseAudio or PipeWire for shared audio), which any desktop Linux already has.
 
 ## Getting started
@@ -74,7 +74,9 @@ The full walkthrough is in the **[user guide](docs/user-guide.md)**.
 | Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
 | MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |
 | Canvas, wires, monitors, MIDI learn, save and open | yes | yes | yes |
-| Tested by the author | yes | lightly | lightly |
+| Tested by the author | yes | lightly | **no (untested)** |
+
+The macOS column shows what the code is written to do, not what has been seen working: treat every macOS entry as unconfirmed until someone with a Mac reports back.
 
 Not in 0.1.0 on any system: VST2, LV2 and AU plugins; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
 
@@ -91,3 +93,7 @@ Want to help? See **[CONTRIBUTING.md](CONTRIBUTING.md)** (bug reports, testing o
 ## Licence
 
 GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Need something even better?
+
+This is a complex app, and as a hobby project of mine I cannot guarantee bug-free operation, nor support it! If you're a gigging musician and like the look of this, but need to feel really confident in the software you use, then I recommend you look at [Cantabile](https://www.cantabilesoftware.com/). It's _fantastic_, and the support from Brad is great.

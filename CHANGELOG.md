@@ -11,6 +11,7 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 - `.rigo` project files open by double-click, with a single running instance.
 - Project file schema now covers MIDI output devices and per-plugin window settings.
 - Project, contribution and security documentation, with screenshots.
+- macOS is documented as untested: the author has no Mac, so that build has only been compiled and started by CI.
 
 ## 0.0.1
 

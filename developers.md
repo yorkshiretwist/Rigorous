@@ -44,6 +44,8 @@ Renderer (UI/)                          +  MIDI threads: one per input device
 
 Plugin windows exist on Windows (Win32) and Linux (X11); on macOS `hasGui()` is false and the UI hides the cog. Adding them there means an NSView host window.
 
+**macOS is untested.** The author has no Mac: the macOS engine and app are only compiled, packaged and started by the CI build, and nothing has been run on real hardware (no CoreAudio or CoreMIDI device, no plugin loaded, no packaging or signing check). Treat the macOS code paths as unverified, and expect bugs. Help from someone with a Mac is the most useful contribution there is.
+
 ## Prerequisites
 
 Everywhere: Git, CMake 3.24 or newer, Node.js 24, a C++20 compiler.
@@ -120,4 +122,4 @@ To make a release on Windows run `release.cmd`: it asks for a commit message and
 
 ## Known gaps
 
-See the README's table. The main engineering items: plugin windows on macOS, undo and redo, delay compensation, sidechain and extra buses, port re-scan after a plugin changes its layout, notarization and signing.
+See the README's table. The main engineering items: testing on macOS at all, plugin windows on macOS, undo and redo, delay compensation, sidechain and extra buses, port re-scan after a plugin changes its layout, notarization and signing.

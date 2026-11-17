@@ -1,6 +1,6 @@
 # Rigorous user guide
 
-This guide walks through Rigorous from first start to a saved, wired-up rig. For what each system supports, see the table in the [README](../README.md#what-works-on-each-system).
+This guide walks through Rigorous from first start to a saved, wired-up rig. For what each system supports, see the table in the [README](../README.md#what-works-on-each-system). **macOS is untested** (the author has no Mac), so anything this guide says about macOS describes what the code is meant to do, not something that has been seen working.
 
 ## The window
 
