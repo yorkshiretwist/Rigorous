@@ -6,6 +6,8 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 
 > **Version 0.1.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). On macOS the engine, audio, MIDI and plugins work, but **plugin windows are not available yet** (you edit plugins from the parameter list in the side panel). See [What works on each system](#what-works-on-each-system).
 
+![Rigorous: a MIDI keyboard wired to two plugins, a plugin chain wired to Main out, a MIDI wire selected with its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
+
 *AI USED*: Claude Code was used to write this app and its documentation. Please open an issue if you find errors, omissions or anything that needs clarifying.
 
 ## What Rigorous does
@@ -24,6 +26,8 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Performance window** (View > Performance): CPU and memory use of Rigorous, the audio processing load, and the processing time of each plugin.
 - **Double-click a `.rigo` file** to open it in Rigorous (a second launch hands the file to the running copy).
 - **Scans safely.** Every plugin file is checked in a separate process, so a faulty plugin cannot crash the app.
+
+![Rigorous with a MIDI monitor on a wire and the Performance window open, with the side panels hidden](docs/images/canvas2.png)
 
 ## Download
 

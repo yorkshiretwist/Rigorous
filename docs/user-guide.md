@@ -11,7 +11,9 @@ This guide walks through Rigorous from first start to a saved, wired-up rig. For
 - **Right panel:** the properties of whatever is selected: a plugin, a wire, or (when nothing is selected) global MIDI trigger actions.
 - **Status bar:** what is selected, what Rigorous just did, and how many plugins and wires there are.
 
-Both side panels can be resized by dragging the thin bar between them and the canvas (double-click it to reset). The plugin list will not shrink below the width its top row needs.
+![The Rigorous window: plugins wired on the canvas, a MIDI wire selected (its properties are on the right) and an audio monitor open on Main out](images/canvas.png)
+
+Both side panels can be resized by dragging the thin bar between them and the canvas (double-click it to reset). The small arrow buttons at the top corners of the canvas hide and show the plugin list and the right panel, to give the canvas more room. The plugin list will not shrink below the width its top row needs.
 
 ## Audio and MIDI settings
 
@@ -56,9 +58,12 @@ Select a wire and a dot appears at each end. Drag the start dot to another outpu
 
 Select a wire to see its properties on the right.
 
+![The properties of a selected MIDI wire: Enabled, the monitor button, channel, lowest and highest note with the keyboard, transpose, the events to allow, and the Enable/disable trigger](images/wire-properties.png)
+
 - **Enabled:** switches the wire on and off. Audio wires fade over about 5 milliseconds, so switching during playback does not click. Switching off a MIDI wire also tells the receiving plugin to release any held notes.
 - **MIDI filters** (MIDI wires only): **MIDI channel** (any, or 1-16), **lowest and highest note** (on one line, with a keyboard below whose two handles you can drag; the arrow keys also move a focused handle, and Shift moves an octave), **transpose** (-24 to +24 semitones), and which events to **allow** (program changes, controllers, pitch bend, notes).
-- **MIDI monitor / Audio monitor:** opens a separate window. The MIDI monitor lists every event that passes along the wire (after its filters) and has Pause and Clear. The audio monitor shows the last 10 seconds of the audio as a waveform, one lane per channel.
+- **MIDI monitor / Audio monitor:** opens a separate window (the button at the top right of the properties). The MIDI monitor lists every event that passes along the wire (after its filters) with its time, type, channel and data, and has Pause and Clear. The audio monitor shows the last 10 seconds of the audio as a waveform, one lane per channel, with a level meter for each channel on the right (in dB, with a line that holds the recent peak). Both windows can be moved and resized.
+- **Monitoring a device:** the **Audio input**, **Main out** and MIDI device nodes have the same monitor button (the small screen icon at the top right of the node), so you can watch what a device sends or receives even when nothing is wired to it. The audio monitor on **Main out** shows one lane and meter for each output channel (four in the first picture above).
 - **MIDI triggers:** the cog sets triggers for Enable/disable.
 
 ## Plugins
@@ -83,11 +88,15 @@ A **trigger** is a MIDI message that does something. An action or parameter can 
 
 Next to each of these there is a **cog** button: grey when there are no triggers, coloured when there are some. Click it to open the window for that action or parameter, which lists its triggers (each with a **Delete** button) and has **Learn a new trigger**.
 
+![The MIDI triggers window for a plugin's Bypass: one trigger with its source, channel, event, controller number, behaviour and value, and the Learn a new trigger and Add manually buttons](images/triggers.png)
+
 - **A plugin:** Power, Bypass and every parameter in the Parameters list (Power and Bypass are the first two entries and always show the plugin's state in Rigorous; the plugin's own Bypass parameter is replaced by them), and Open GUI.
 - **A wire:** Enable/disable.
 - **Nothing selected (global):** Set tempo (tap tempo), Close all plugin windows. Right-clicking the **Tap** button, or the Power, Bypass and plugin window buttons, also opens their triggers. The option that opens windows from an Open GUI trigger centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized, is in **View > Preferences** (on by default).
 
-**View > Performance** opens a small window, updated every second, with the CPU and memory use of Rigorous: the interface (broken down by process), the audio engine, and the total. CPU is a percentage of one core (100% is one core fully busy). Below that is the **audio processing load**, the share of real time the audio callback spends working (near 100% means crackles), and the **processing time of each plugin**. Plugins run inside the audio engine, so per-plugin memory cannot be separated from the engine's and is not shown; time a plugin spends drawing its own window is not counted.
+**View > Performance** (shown on the right of the picture below, beside a MIDI monitor) opens a small window, updated every second, with the CPU and memory use of Rigorous: the interface (broken down by process), the audio engine, and the total. CPU is a percentage of one core (100% is one core fully busy). Below that is the **audio processing load**, the share of real time the audio callback spends working (near 100% means crackles), and the **processing time of each plugin**. Plugins run inside the audio engine, so per-plugin memory cannot be separated from the engine's and is not shown; time a plugin spends drawing its own window is not counted.
+
+![A MIDI monitor listing notes and controller changes on a wire, and the Performance window showing CPU, memory, audio processing load and per-plugin time](images/canvas2.png)
 
 **View > MIDI triggers** lists every trigger in the project. It is read-only: **Edit** closes the list and opens the window for that action or parameter.
 
@@ -141,6 +150,8 @@ Good to know:
 | Esc | Close a dialog, cancel MIDI learn, or close the plugin window that has the focus (a plugin that wants Escape for itself, for example to cancel a text edit, will close its window instead) |
 
 ## Preferences
+
+![The Preferences window, showing the Behaviour, Canvas, Plugins and windows, and MIDI and audio sections (scroll for Appearance and Housekeeping)](images/preferences.png)
 
 **View > Preferences** holds the options that apply to the whole app. They are saved with the app settings, not in a project, so every project uses the same ones. **Reset all preferences** puts them all back to their defaults.
 

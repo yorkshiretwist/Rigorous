@@ -10,7 +10,7 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 - Linux: plugin windows (X11, also under Wayland), JACK driver.
 - `.rigo` project files open by double-click, with a single running instance.
 - Project file schema now covers MIDI output devices and per-plugin window settings.
-- Project, contribution and security documentation.
+- Project, contribution and security documentation, with screenshots.
 
 ## 0.0.1
 

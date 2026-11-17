@@ -987,7 +987,7 @@
   // ---------- piano range control ----------
   var PK=(function(){var W=[0,2,4,5,7,9,11],g=[],w=0;for(var n=0;n<128;n++){var black=W.indexOf(n%12)<0;if(!black){g.push({b:false,l:w,r:w+1,c:w+.5});w++}else{g.push({b:true,l:w-.3,r:w+.3,c:w})}}return {g:g,w:w}})();
   function PNOTE(xu){var best=0,bd=1e9;for(var n=0;n<128;n++){var d=Math.abs(PK.g[n].c-xu);if(d<bd){bd=d;best=n}}return best}
-  function pianoSvg(){var wk='',bk='',W=PK.w;PK.g.forEach(function(k){if(!k.b)wk+='<rect x="'+k.l+'" y="0" width="1" height="40" fill="#e7e9ee" stroke="#0e1013" stroke-width=".07"/>';else bk+='<rect x="'+k.l+'" y="0" width=".6" height="24" fill="#14171c" stroke="#05070a" stroke-width=".05"/>'});
+  function pianoSvg(){var wk='',bk='',W=PK.w;PK.g.forEach(function(k,i){if(!k.b)wk+='<rect class="pk w" data-n="'+i+'" x="'+k.l+'" y="0" width="1" height="40" fill="#e7e9ee" stroke="#0e1013" stroke-width=".07"/>';else bk+='<rect class="pk b" data-n="'+i+'" x="'+k.l+'" y="0" width=".6" height="24" fill="#14171c" stroke="#05070a" stroke-width=".05"/>'});
     return '<svg viewBox="0 0 '+W+' 40" preserveAspectRatio="none" aria-hidden="true">'+wk+bk+'</svg>'}
   var pcur=null,pset=null;
   function pianoInit(f,setter){
@@ -1006,6 +1006,9 @@
   function pianoShow(f){
     var a=PK.g[f.lo].l/PK.w*100,b=PK.g[f.hi].r/PK.w*100;
     var l=document.getElementById('phl'),h=document.getElementById('phh');
+    var ks=document.querySelectorAll('#piano .pk');
+    for(var i=0;i<ks.length;i++){var n=+ks[i].getAttribute('data-n'),on=n>=f.lo&&n<=f.hi,w=ks[i].classList.contains('w');
+      ks[i].setAttribute('fill',on?(w?'#e7e9ee':'#14171c'):(w?'#4a4e57':'#2b2e35'))}
     l.style.left=a+'%';h.style.left=b+'%';
     document.getElementById('pdl').style.width=a+'%';document.getElementById('pdr').style.width=(100-b)+'%';
     l.setAttribute('aria-valuenow',f.lo);l.setAttribute('aria-valuetext',nn(f.lo));l.title='Lowest note: '+nn(f.lo);
