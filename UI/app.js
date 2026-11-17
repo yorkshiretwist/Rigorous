@@ -1807,7 +1807,7 @@
     var k=e.key.toLowerCase();
     if(k==='s'){e.preventDefault();doSave(e.shiftKey)}else if(k==='o'){e.preventDefault();openProject()}else if(k==='n'){e.preventDefault();newProject()}
   });
-  host.onMenu(function(name){if(name==='save-and-quit')doSave(false).then(function(ok){if(ok)host.quit()})});
+  host.onMenu(function(name,p){if(name==='save-and-quit')doSave(false).then(function(ok){if(ok)host.quit()});else if(name==='open-file'&&p)openRecent(p)});
   api.on(function(name,p){if(name==='engine.exit'){audioState={running:false,inputs:0,outputs:0};updateAudioPill();say('The audio engine stopped unexpectedly (see Help > Where is the engine log?)')}});
 
   // ---------- start up ----------
@@ -1836,10 +1836,13 @@
       ensureIo();project.dirty=false;updateTitle();inspect();drawWires();setTimeout(function(){project.dirty=false;updateTitle()},300);
       zoom=pref('defaultZoom')/100;if(window.phFit)window.phFit();
       var last=(settings.recent||[])[0];
+      return (host.initialFile?host.initialFile():Promise.resolve(null)).then(function(init){
+      if(init){last=init;return host.openProjectPath(init).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not open '+baseName(init))})}
       if(pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not reopen '+baseName(last))});
       if(!scanData.plugins.length&&!settings.scanned){openScan();startScan(false)}
       else if(pref('rescanOnStart'))startScan(false);
       else say('Ready. '+scanData.plugins.length+' plugins known.'+(engineInfo.pluginWindows?'':' Plugin windows are not available on this system yet: use the parameter list in the side panel.'));
+      });
     }).catch(function(e){say('Start-up problem: '+e.message)});
   }
   window.__rigorous={openPerf:function(){openPerf()},dispatch:dispatchMidi,serialize:serialize,loadProject:loadProject,monitors:function(){return mons},nodes:function(){return nodes},counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};

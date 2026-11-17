@@ -135,8 +135,37 @@ function createWindow() {
   });
 }
 
+// A project file given to the app (double-clicked in the file manager, "Open with", or on the command line).
+function projectArg(argv) {
+  return argv.slice(1).find((a) => /\.(rigo|phproj)$/i.test(a) && fs.existsSync(a)) || null;
+}
+let initialFile = projectArg(process.argv);
+function sendOpenFile(p) {
+  if (win && !win.isDestroyed()) win.webContents.send('menu', 'open-file', p);
+}
+
+// Only one Rigorous at a time: opening another .rigo file hands it to the running window.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (e, argv) => {
+    const p = projectArg(argv);
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+    if (p) sendOpenFile(p);
+  });
+}
+// macOS delivers opened files as an event, possibly before the window exists
+app.on('open-file', (e, p) => {
+  e.preventDefault();
+  if (win && !win.isDestroyed() && win.webContents.getURL()) sendOpenFile(p); else initialFile = p;
+});
+
 app.whenReady().then(() => {
   showSplash();
+  ipcMain.handle('app:initialFile', () => { const p = initialFile; initialFile = null; return p; });
   startEngine();
   ipcMain.handle('engine:ready', () => ready);
   ipcMain.handle('engine:call', (e, method, params) => call(method, params));

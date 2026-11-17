@@ -28,6 +28,14 @@
       "ui/**",
       "package.json"
     ],
+    "fileAssociations": [
+      {
+        "ext": "rigo",
+        "name": "Rigorous project",
+        "description": "Rigorous project",
+        "role": "Editor"
+      }
+    ],
     "extraResources": [
       {
         "from": "engine",

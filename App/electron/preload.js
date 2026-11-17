@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('engine', {
 });
 
 const menuListeners = [];
-ipcRenderer.on('menu', (e, name) => menuListeners.forEach((l) => l(name)));
+ipcRenderer.on('menu', (e, name, arg) => menuListeners.forEach((l) => l(name, arg)));
 contextBridge.exposeInMainWorld('host', {
   openProject: () => ipcRenderer.invoke('file:open'),
   openProjectPath: (p) => ipcRenderer.invoke('file:openPath', p),
@@ -24,5 +24,6 @@ contextBridge.exposeInMainWorld('host', {
   version: () => ipcRenderer.invoke('app:version'),
   metrics: () => ipcRenderer.invoke('app:metrics'),
   logPath: () => ipcRenderer.invoke('app:logPath'),
+  initialFile: () => ipcRenderer.invoke('app:initialFile'),
   onMenu: (fn) => { menuListeners.push(fn); },
 });
