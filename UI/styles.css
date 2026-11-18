@@ -490,3 +490,8 @@ svg.wires path.ghost{opacity:.3}
 /* light theme: every menu entry, including the top-level ones, is white on blue when hovered or focused */
 :root[data-theme=light] .menu div:hover,:root[data-theme=light] .menu div:focus-visible,:root[data-theme=light] .menu.sub div:hover,:root[data-theme=light] .menu.sub div:focus-visible,:root[data-theme=light] .menubar span:hover,:root[data-theme=light] .menubar .mtop[aria-expanded=true]{background:var(--sel);color:#fff}
 :root[data-theme=light] .menu div:hover .kbd,:root[data-theme=light] .menubar span:hover .mn{color:#fff}
+
+/* the gain slider at the right of a wire's audio monitor: vertical, bottom = -inf */
+.mgain{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0;background:var(--inset);border-left:1px solid var(--line)}
+.mgain output{font-size:10.5px;color:var(--mute);white-space:nowrap}
+.mgain input{flex:1;min-height:0;margin:0;writing-mode:vertical-lr;direction:rtl;accent-color:var(--sel)}

@@ -200,6 +200,14 @@ if(NOT APPLE)
   target_link_libraries(test-clap-midi PRIVATE clap)
   set_target_properties(test-clap-midi PROPERTIES PREFIX "" SUFFIX ".clap" OUTPUT_NAME "RigorousMidiTest")
 
+  # A CLAP plugin that makes a 440 Hz sine wave: a known signal for the wire gain test.
+  add_library(test-clap-tone SHARED test-plugins/clap-tone-test.c)
+  target_link_libraries(test-clap-tone PRIVATE clap)
+  if(UNIX)
+    target_link_libraries(test-clap-tone PRIVATE m)
+  endif()
+  set_target_properties(test-clap-tone PROPERTIES PREFIX "" SUFFIX ".clap" OUTPUT_NAME "RigorousToneTest")
+
   # A small LV2 plugin bundle (gain, MIDI an octave up, and an X11 window) for the LV2 tests.
   if(RIGOROUS_LV2)
     set(LV2_TEST_DIR ${CMAKE_BINARY_DIR}/RigorousLv2Test.lv2)

@@ -484,6 +484,7 @@
   function gFromX(x){x=Math.max(0,Math.min(1,x));return x<0.01?G_OFF:x<=0.75?-72*Math.pow((0.75-x)/0.74,2):12*(x-0.75)/0.25}
   function gText(db){return gOff(db)?'-inf dB':(Math.round(db*10)/10).toFixed(1)+' dB'}
   function gShow(c){
+    mons.forEach(function(m){if(m.c===c&&m.gs){m.gs.value=Math.round(gToX(c.gain||0)*1000);m.gs.setAttribute('aria-valuetext',gText(c.gain||0));m.go.textContent=gText(c.gain||0).replace(' dB','')}});
     if(selWire!==c.id)return;var r=document.getElementById('wgain'),o=document.getElementById('wgaino');
     if(r)r.value=Math.round(gToX(c.gain||0)*1000);if(o)o.textContent=gText(c.gain||0);if(r)r.setAttribute('aria-valuetext',gText(c.gain||0));
   }
@@ -1152,12 +1153,16 @@
     }
     el.innerHTML='<div class="title"><span class="mt"></span><button class="mx" aria-label="Close window" title="Close">×</button></div>'+
       (kind==='midi'?'<div class="mbar"><button class="btn mp">Pause</button><button class="btn mc">Clear</button><span class="mst mono"></span></div><div class="mhead mono"><span>Time</span><span>Event</span><span>Ch</span><span>Data</span></div><div class="mlog mono" tabindex="0"></div>'
-        :'<div class="mbar"><span class="mono mute" style="font-size:11.5px">Last 10 seconds</span><span class="mst mono"></span></div><div class="mbody"><div class="mcv"><canvas></canvas></div><div class="mmeter"><canvas></canvas></div></div>');
+        :'<div class="mbar"><span class="mono mute" style="font-size:11.5px">Last 10 seconds</span><span class="mst mono"></span></div><div class="mbody"><div class="mcv"><canvas></canvas></div><div class="mmeter"><canvas></canvas></div>'+(c.dev?'':'<div class="mgain"><output class="mono" title="Wire gain"></output><input type="range" min="0" max="1000" aria-label="Wire gain" title="Wire gain: -inf to +12 dB. Double-click to reset to 0 dB."></div>')+'</div>');
     (pop?pop.doc:document).body.appendChild(el);mons.push(m);
     m.st=el.querySelector('.mst');m.log=el.querySelector('.mlog');m.cv=el.querySelector('canvas');m.mcv=el.querySelector('.mmeter canvas');
     m.lanes=1;
     if(kind==='audio'){m.N=1000;m.lanes=c.dev?c.pa.length:c.pa.length===2?2:1;m.mn=[];m.mx=[];for(var i=0;i<m.lanes;i++){m.mn.push(new Float32Array(m.N));m.mx.push(new Float32Array(m.N))}m.head=0;m.lv=[];m.pk=[];m.pkT=[];m.lt=performance.now();for(var j=0;j<m.lanes;j++){m.lv.push(-90);m.pk.push(-90);m.pkT.push(0)}el.querySelector('.mmeter').style.width=(m.lanes>4?170:40+m.lanes*22)+'px'}
     el.querySelector('.mx').addEventListener('click',function(){closeMon(m)});
+    var mg=el.querySelector('.mgain input');
+    if(mg){m.gs=mg;m.go=el.querySelector('.mgain output');gShow(c);
+      mg.addEventListener('input',function(){setGain(c,gFromX(+mg.value/1000))});
+      mg.addEventListener('dblclick',function(){setGain(c,0)})}
     if(!pop)el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
     var mp=el.querySelector('.mp');if(mp){mp.addEventListener('click',function(){m.paused=!m.paused;mp.textContent=m.paused?'Resume':'Pause'});el.querySelector('.mc').addEventListener('click',function(){m.log.innerHTML='';m.count=0})}
     var tb=el.querySelector('.title');

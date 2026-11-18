@@ -103,6 +103,7 @@ These need real hardware or plugins and are run by hand on a development machine
 | `engine-load.mjs` | Loads every scanned plugin and runs audio briefly (opens your default audio device). |
 | `engine-audio.mjs` | Surge XT -> Main out: sends a note and checks sound arrives and stops when powered off (plays a short sound). |
 | `engine-fade.mjs` | A wire fades silent when disabled and returns when enabled (plays a short sound). |
+| `engine-gain.mjs [engine] [plugin folder]` | Wire gain: wires at 0, -6, +12 dB and -inf carry a 440 Hz sine (the test plugin `RigorousToneTest.clap`, build target `test-clap-tone`) in the right ratios, and `wire.setGain` changes a playing wire (opens your default audio device). |
 | `engine-asio.mjs` | Lists drivers, opens an ASIO device briefly (Windows). |
 | `engine-gui.mjs`, `engine-guisize.mjs`, `engine-guimove.mjs` | Open plugin windows and report their sizes, including after moving between monitors (Windows). |
 | `engine-midi-out.mjs <engine> <plugin folder>` | A plugin's MIDI output reaches another plugin through a wire (uses the test plugins in `Engine/test-plugins`). |
