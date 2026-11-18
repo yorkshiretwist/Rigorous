@@ -99,9 +99,11 @@ class TestView : public CPluginView {
   void writeTicks() {
     const char* base = getenv("RIGOROUS_TEST_TICKS");
     if (!base) return;
-    char path[1024];
+    char path[1024], tmp[1100];
     snprintf(path, sizeof path, "%s.vst3", base);
-    if (FILE* f = fopen(path, "w")) { fprintf(f, "%d %d%c", timerTicks, fdTicks, 10); fclose(f); }
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    // written aside and renamed, so a reader never sees a half-written (empty) file
+    if (FILE* f = fopen(tmp, "w")) { fprintf(f, "%d %d%c", timerTicks, fdTicks, 10); fclose(f); rename(tmp, path); }
   }
   Display* dpy = nullptr;
   Window child = 0;

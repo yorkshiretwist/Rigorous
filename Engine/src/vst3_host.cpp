@@ -92,6 +92,7 @@ class Frame : public IPlugFrame
   tresult PLUGIN_API unregisterEventHandler(Linux::IEventHandler* h) override { runloop::removeFdsOf(h); return kResultTrue; }
   tresult PLUGIN_API registerTimer(Linux::ITimerHandler* h, Linux::TimerInterval ms) override {
     if (!h) return kInvalidArgument;
+    LOGF("vst3 registerTimer %d ms", (int)ms);
     runloop::addTimer(this, h, (int)ms, [h](int) { h->onTimer(); });
     return kResultTrue;
   }

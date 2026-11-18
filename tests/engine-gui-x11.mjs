@@ -44,7 +44,14 @@ for (const d of plugins) {
   const childName = 'rigorous-test-' + fmt + '-view';
   check('the plugin window is inside it', t.includes('"' + childName + '"'));
   const file = base + '.' + fmt;
-  const ticks = existsSync(file) ? readFileSync(file, 'utf8').trim().split(' ').map(Number) : [0, 0];
+  const readTicks = () => {
+    try {
+      const n = readFileSync(file, 'utf8').trim().split(/\s+/).map(Number);
+      return n.length === 2 && n.every(Number.isFinite) ? n : [0, 0];
+    } catch { return [0, 0]; }
+  };
+  let ticks = readTicks();
+  for (let i = 0; i < 20 && (ticks[0] < 5 || ticks[1] < 3); i++) { await wait(200); ticks = readTicks(); }
   console.log('timer ticks, descriptor events:', ticks.join(', '));
   check('the host ran the plugin timer', ticks[0] >= 5);
   check('the host called the plugin for its descriptor', ticks[1] >= 3);
