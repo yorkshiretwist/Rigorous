@@ -93,6 +93,8 @@ On macOS set `RIGOROUS_MAC_UNIVERSAL=1` when running `build-engine.mjs` for an e
 node --test "tests/unit/*.test.js"     # unit tests
 node tests/engine-info.mjs             # the engine starts and answers (safe with no audio hardware)
 node tests/engine-clap.mjs             # loads the bundled test CLAP plugin (Windows and Linux)
+node tests/engine-devnames.mjs         # stable MIDI and audio device names (needs no hardware; checks what it finds)
+rigorous-devname-test                  # the name rules for Windows, Linux and macOS (build target `rigorous-devname-test`)
 ```
 
 These need real hardware or plugins and are run by hand on a development machine:

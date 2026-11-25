@@ -1,6 +1,7 @@
 #include "engine.hpp"
 #include <cmath>
 #include "crash.hpp"
+#include "devname.hpp"
 #include "platform.hpp"
 #include <chrono>
 #include <cstring>
@@ -166,7 +167,13 @@ json Engine::audioStart(const json& cfg, std::string& err) {
   if (apiName_ == "asio") apiCache_[apiName_] = probeApi(*rt_, api);
   unsigned id = rt_->getDefaultOutputDevice();
   std::string dev = cfg.value("device", "");
-  for (unsigned d : rt_->getDeviceIds()) if (!dev.empty() && rt_->getDeviceInfo(d).name == dev) id = d;
+  if (!dev.empty()) {  // by name; a name saved from another USB port still finds its device
+    std::vector<unsigned> ids = rt_->getDeviceIds();
+    std::vector<std::string> names;
+    for (unsigned d : ids) names.push_back(rt_->getDeviceInfo(d).name);
+    int k = devname::audioResolve(dev, names);
+    if (k >= 0) id = ids[(size_t)k];
+  }
   RtAudio::DeviceInfo info = rt_->getDeviceInfo(id);
   if (info.outputChannels == 0) { err = "that device has no outputs"; rt_.reset(); return {}; }
   deviceName_ = info.name;
@@ -218,8 +225,23 @@ json Engine::midiInputs() {
   json out = json::array();
   try {
     RtMidiIn m(RtMidi::UNSPECIFIED, "Rigorous");
-    for (unsigned i = 0; i < m.getPortCount(); i++) out.push_back({{"name", m.getPortName(i)}});
+    std::vector<std::string> raw = midiPortNames(m), canon = devname::midiCanonicalList(raw);
+    for (size_t i = 0; i < raw.size(); i++) out.push_back({{"name", canon[i]}, {"raw", raw[i]}});
   } catch (...) {}
+  return out;
+}
+
+std::vector<std::string> Engine::midiResolve(const std::vector<std::string>& names, bool output) {
+  std::vector<std::string> raw;
+  try {
+    if (output) { RtMidiOut m(RtMidi::UNSPECIFIED, "Rigorous"); raw = midiPortNames(m); }
+    else { RtMidiIn m(RtMidi::UNSPECIFIED, "Rigorous"); raw = midiPortNames(m); }
+  } catch (...) {}
+  std::vector<std::string> canon = devname::midiCanonicalList(raw), out;
+  for (auto& n : names) {
+    int i = devname::midiResolve(n, raw, canon);
+    out.push_back(i >= 0 ? canon[(size_t)i] : n);  // an unplugged device keeps its name
+  }
   return out;
 }
 
@@ -228,7 +250,9 @@ void Engine::midiCallback(double, std::vector<unsigned char>* msg, void* user) {
   d->eng->onMidi(d->name, d->ring.get(), *msg);
 }
 
-void Engine::midiSetInputs(const std::vector<std::string>& names) {
+void Engine::midiSetInputs(const std::vector<std::string>& wanted) {
+  std::vector<std::string> names;
+  for (auto& n : midiResolve(wanted, false)) if (std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
   // close devices that are no longer wanted
   for (auto it = midiDevs_.begin(); it != midiDevs_.end();) {
     if (std::find(names.begin(), names.end(), (*it)->name) == names.end()) {
@@ -245,7 +269,7 @@ void Engine::midiSetInputs(const std::vector<std::string>& names) {
     try {
       auto in = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "Rigorous");
       int port = -1;
-      for (unsigned i = 0; i < in->getPortCount(); i++) if (in->getPortName(i) == name) port = (int)i;
+      { std::vector<std::string> raw = midiPortNames(*in); port = devname::midiResolve(name, raw, devname::midiCanonicalList(raw)); }
       if (port < 0) { LOGF("MIDI input not found: %s", name.c_str()); continue; }
       auto d = std::make_unique<MidiDev>();
       d->eng = this; d->name = name; d->ring = std::make_unique<MidiRing>();
@@ -308,12 +332,15 @@ json Engine::midiOutputs() {
   json out = json::array();
   try {
     RtMidiOut m(RtMidi::UNSPECIFIED, "Rigorous");
-    for (unsigned i = 0; i < m.getPortCount(); i++) out.push_back({{"name", m.getPortName(i)}});
+    std::vector<std::string> raw = midiPortNames(m), canon = devname::midiCanonicalList(raw);
+    for (size_t i = 0; i < raw.size(); i++) out.push_back({{"name", canon[i]}, {"raw", raw[i]}});
   } catch (...) {}
   return out;
 }
 
-void Engine::midiSetOutputs(const std::vector<std::string>& names) {
+void Engine::midiSetOutputs(const std::vector<std::string>& wanted) {
+  std::vector<std::string> names;
+  for (auto& n : midiResolve(wanted, true)) if (std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
   // close devices that are no longer wanted (the graph is rebuilt first so the audio thread has stopped using their nodes)
   std::vector<std::unique_ptr<MidiOutDev>> closing;
   for (auto it = midiOutDevs_.begin(); it != midiOutDevs_.end();) {
@@ -330,7 +357,7 @@ void Engine::midiSetOutputs(const std::vector<std::string>& names) {
     try {
       auto out = std::make_unique<RtMidiOut>(RtMidi::UNSPECIFIED, "Rigorous");
       int port = -1;
-      for (unsigned i = 0; i < out->getPortCount(); i++) if (out->getPortName(i) == name) port = (int)i;
+      { std::vector<std::string> raw = midiPortNames(*out); port = devname::midiResolve(name, raw, devname::midiCanonicalList(raw)); }
       if (port < 0) { LOGF("MIDI output not found: %s", name.c_str()); continue; }
       out->openPort((unsigned)port, "out");
       auto d = std::make_unique<MidiOutDev>();

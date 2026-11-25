@@ -189,6 +189,11 @@ else()
   target_link_options(rigorous-engine PRIVATE -static-libstdc++ -static-libgcc)
 endif()
 
+# Unit test for the stable device names (no hardware): build/rigorous-devname-test
+add_executable(rigorous-devname-test test-plugins/devname_test.cpp)
+target_include_directories(rigorous-devname-test PRIVATE src)
+target_compile_features(rigorous-devname-test PRIVATE cxx_std_17)
+
 # A tiny CLAP plugin (the CLAP project's own template) used by the engine smoke tests. (macOS needs a bundle; skipped there.)
 if(NOT APPLE)
   add_library(test-clap-plugin SHARED ${clap_SOURCE_DIR}/src/plugin-template.c ${clap_SOURCE_DIR}/src/main.c)

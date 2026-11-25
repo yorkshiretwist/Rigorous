@@ -4,6 +4,7 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 
 ## 0.1.0 (unreleased)
 
+- MIDI and audio devices keep their wires, MIDI learn sources and settings when they are plugged into a different USB port ("Oxygen 25 2" and "Oxygen 25 3" are the same keyboard). Projects saved by earlier versions are converted when they are opened.
 - Gain on audio wires: a slider from -inf to +12 dB (0 dB by default), controllable by MIDI.
 - Duplicate plugin button in the plugin properties panel.
 - Crash resilience: the app restarts a crashed audio engine, restores the project with the guilty plugin switched off, and keeps a recovery copy of the open project.
