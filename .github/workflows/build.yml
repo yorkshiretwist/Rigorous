@@ -138,7 +138,7 @@ jobs:
           for f in $(find . -maxdepth 1 -type f -name 'Rigorous-*' | sed 's|^\./||'); do (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | tee -a "SHA256SUMS-${{ matrix.name }}.txt"; done
 
       - name: Upload the app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Rigorous-${{ matrix.name }}
           path: |
