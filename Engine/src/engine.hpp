@@ -105,7 +105,8 @@ class Engine {
   void audioStop();
   json audioStatus();
   json perf(bool threads = false);  // this process's CPU and memory, the audio callback's load, and each plugin's share (and, if asked, each thread's)
-  json midiInputs();
+  json midiInputs();  // [{name: canonical name, raw: the system's name}]
+  std::vector<std::string> midiResolve(const std::vector<std::string>& names, bool output);  // stored names -> the canonical name of the port each one means (same order; an unplugged device keeps its name)
   void midiSetInputs(const std::vector<std::string>& names);
   json midiOutputs();
   void midiSetOutputs(const std::vector<std::string>& names);
@@ -132,6 +133,11 @@ class Engine {
   void paramEdited(int nodeId, const std::string& id, double v);  // a plugin changed a parameter itself (any thread)
 
  private:
+  template <class M> static std::vector<std::string> midiPortNames(M& m) {
+    std::vector<std::string> v;
+    for (unsigned i = 0; i < m.getPortCount(); i++) v.push_back(m.getPortName(i));
+    return v;
+  }
   struct Binding { std::string device; int ch; std::string type; int num; };
   struct MidiDev { Engine* eng = nullptr; std::string name; std::unique_ptr<RtMidiIn> in; std::unique_ptr<MidiRing> ring; int nodeId = 0; };
   // A MIDI output device: the audio thread only queues messages; this thread hands them to the system.

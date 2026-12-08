@@ -74,6 +74,13 @@ jobs:
       - name: Engine smoke test
         run: node tests/engine-info.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}"
 
+      - name: Device name tests (stable MIDI and audio device names; no hardware needed)
+        run: |
+          cmake --build Engine/build --config Release --target rigorous-devname-test
+          "$(find Engine/build -maxdepth 2 \( -name rigorous-devname-test -o -name rigorous-devname-test.exe \) -type f | head -1)"
+          node tests/engine-devnames.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}"
+          node --test "tests/unit/*.test.js"
+
       - name: Engine plugin test (loads the bundled test CLAP plugin)
         if: runner.os != 'macOS'
         run: |

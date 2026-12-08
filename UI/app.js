@@ -667,6 +667,7 @@
   // adding one plugin by hand shows the spinner too (a project load already has its own)
   function addPlugin(desc,x,y,saved){
     var own=!project.loading;if(own)busy(true,'Loading plugin '+(desc.name||'')+'...');
+    if(!saved&&own)addRecentPlugin(desc);
     return addPluginRaw(desc,x,y,saved).then(function(r){if(own)busy(false);return r},function(e){if(own)busy(false);throw e});
   }
   function addPluginRaw(desc,x,y,saved){
@@ -739,7 +740,12 @@
 
   // delete confirmation (in-page modal)
   var cdlg=$('cdlg');
-  function askDelete(n){if(!pref('confirmDelete')){removeNodeUi(n);say(dispName(n)+' deleted');inspect();drawWires();return}delId=n.id;$('cmsg').textContent='Delete "'+dispName(n)+'" and its wires? Its settings and state are lost unless you reopen a saved project.';cdlg.classList.add('on');$('ccancel').focus()}
+  // a plugin with no wires and no MIDI triggers has nothing to lose, so it goes without asking
+  function isBare(n){
+    if(conns.some(function(c){return c.a===n.id||c.b===n.id}))return false;
+    return !Object.keys(n.learn||{}).some(function(k){return trigs(n,k).length>0});
+  }
+  function askDelete(n){if(!pref('confirmDelete')||isBare(n)){removeNodeUi(n);say(dispName(n)+' deleted');inspect();drawWires();return}delId=n.id;$('cmsg').textContent='Delete "'+dispName(n)+'" and its wires? Its settings and state are lost unless you reopen a saved project.';cdlg.classList.add('on');$('ccancel').focus()}
   function closeC(){cdlg.classList.remove('on');delId=null}
   $('ccancel').addEventListener('click',closeC);
   cdlg.addEventListener('click',function(e){if(e.target===cdlg)closeC()});
@@ -1451,7 +1457,7 @@
   }
   $('audpill').addEventListener('click',function(){openSettings()});
   function applyAudio(cfg){
-    return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();ensureIo();settings.audio=cfg;saveSettings();
+    return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();ensureIo();if(cfg.device&&st.device)cfg.device=st.device;settings.audio=cfg;saveSettings();
       return api.call('graph.set',JSON.parse(lastGraph||'{"wires":[]}')).then(function(){return st})});
   }
   function driverNote(){
@@ -1605,13 +1611,16 @@
   var filt='all',query='',ptab='type',favOnly=false;
   function favKey(p){return p.format+'|'+(p.uid||p.path)}
   function isFav(p){return (settings.favourites||[]).indexOf(favKey(p))>-1}
+  // most recently added first, no size limit; moving a plugin to the front again de-duplicates it
+  function addRecentPlugin(p){var k=favKey(p),r=(settings.recentPlugins||[]).filter(function(x){return x!==k});r.unshift(k);settings.recentPlugins=r;saveSettings();list()}
   function toggleFav(p){var f=settings.favourites=settings.favourites||[],k=favKey(p),i=f.indexOf(k);if(i<0)f.push(k);else f.splice(i,1);saveSettings();list()}
   function dirOf(p){var bs=String.fromCharCode(92),s=String(p.path||'');while(s.length>1&&(s.slice(-1)==='/'||s.slice(-1)===bs))s=s.slice(0,-1);var i=Math.max(s.lastIndexOf(bs),s.lastIndexOf('/'));return i>0?s.slice(0,i):s}
   // Which group a plugin goes under, for each tab.
   var GROUPERS={
     type:function(p){return p.kind==='Effect'?'Effects':'Instruments'},
     developer:function(p){return (p.vendor||'').trim()||'Unknown developer'},
-    folder:function(p){return dirOf(p)||'Unknown folder'}
+    folder:function(p){return dirOf(p)||'Unknown folder'},
+    recent:function(p){return (settings.recentPlugins||[]).indexOf(favKey(p))>-1?'Recently used':null}
   };
   function syncPane(){
     $('favonly').checked=favOnly;
@@ -1625,6 +1634,7 @@
       if(query&&(p.name+' '+p.vendor).toLowerCase().indexOf(query)<0)return;
       if(favOnly&&!isFav(p))return;
       var g=GROUPERS[ptab](p);
+      if(g===null)return;
       if(!groups[g]){groups[g]=[];names.push(g)}
       groups[g].push({p:p,i:i});
     });
@@ -1632,7 +1642,8 @@
     else names.sort(function(a,b){return /^Unknown /.test(a)-/^Unknown /.test(b)||a.toLowerCase().localeCompare(b.toLowerCase())});
     names.forEach(function(g){
       var items=groups[g];
-      items.sort(function(a,b){return a.p.name.localeCompare(b.p.name)});
+      if(ptab==='recent'){var rl=settings.recentPlugins||[];items.sort(function(a,b){return rl.indexOf(favKey(a.p))-rl.indexOf(favKey(b.p))})}
+      else items.sort(function(a,b){return a.p.name.localeCompare(b.p.name)});
       var fk=ptab+'|'+g,closed=!!(settings.folded||{})[fk];
       var h=document.createElement('li');h.className='grp';h.title=g;h.tabIndex=0;h.setAttribute('role','button');h.setAttribute('aria-expanded',closed?'false':'true');
       h.innerHTML='<span class="chev" aria-hidden="true"></span><span class="gname"></span><span class="gcount"></span>';
@@ -1656,7 +1667,7 @@
         ul.appendChild(li);
       });
     });
-    if(!ul.children.length){var e=document.createElement('li');e.className='grp noop';e.textContent=favOnly&&!(settings.favourites||[]).length?'No favourites yet. Click a star next to a plugin.':scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
+    if(!ul.children.length){var e=document.createElement('li');e.className='grp noop';e.textContent=ptab==='recent'&&!(settings.recentPlugins||[]).length?'No recent plugins yet. Add one to the canvas.':favOnly&&!(settings.favourites||[]).length?'No favourites yet. Click a star next to a plugin.':scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
   }
   $('q').addEventListener('input',function(e){query=e.target.value.toLowerCase();list()});
   $('favonly').addEventListener('change',function(e){favOnly=e.target.checked;settings.favOnly=favOnly;saveSettings();list()});
@@ -1727,7 +1738,47 @@
     b.style.left=cx+'px';b.style.top=cy+'px';t.style.left=cx+'px';t.style.top=(cy+44)+'px';
     if(text!==undefined)t.textContent=text;
   }
-  function loadProject(obj,path){
+  // Devices are named by the engine without the part that depends on the USB port ("Oxygen 25 2" -> "Oxygen 25"). Names saved by
+  // an older version, or from another port, are mapped to the name of the device that is plugged in now, so the wires follow it.
+  // f(kind,name) is called for every MIDI device name in the project ('in' or 'out') and returns the name to keep.
+  function mapDevNames(x,f){
+    function str(v,key,parent){
+      if(key==='id'||key==='a'||key==='b'||key==='ref'||key==='eid'){  // node ids and wire ends
+        if(v.indexOf('midiout:')===0)return 'midiout:'+f('out',v.slice(8));
+        if(v.indexOf('midi:')===0)return 'midi:'+f('in',v.slice(5));
+      }
+      if(key==='dev'&&v!=='any')return f('in',v);
+      if(key==='device'&&parent&&parent.kind==='midi-in')return f('in',v);
+      if(key==='device'&&parent&&parent.kind==='midi-out')return f('out',v);
+      return v;
+    }
+    (function go(o,key,parent){
+      if(Array.isArray(o)){
+        var kind=key==='midiInputs'?'in':key==='midiOutputs'?'out':'';
+        for(var i=0;i<o.length;i++){
+          if(typeof o[i]==='string')o[i]=kind?f(kind,o[i]):str(o[i],key,parent);
+          else if(o[i]&&typeof o[i]==='object')go(o[i],key,o);
+        }
+        if(kind){var seen={};for(var j=o.length-1;j>=0;j--){if(seen[o[j]])o.splice(j,1);else seen[o[j]]=1}}
+      }else if(o&&typeof o==='object'){
+        Object.keys(o).forEach(function(k){
+          if(typeof o[k]==='string')o[k]=str(o[k],k,o);else if(o[k]&&typeof o[k]==='object')go(o[k],k,o);
+        });
+      }
+    })(x,'',null);
+  }
+  function resolveDevNames(obj){
+    var c={in:[],out:[]};
+    mapDevNames(obj,function(k,n){if(c[k].indexOf(n)<0)c[k].push(n);return n});
+    return Promise.all([c.in.length?api.call('midi.resolve',{names:c.in}):[],c.out.length?api.call('midi.resolve',{names:c.out,output:true}):[]]).then(function(r){
+      var m={in:{},out:{}};
+      c.in.forEach(function(n,i){m.in[n]=r[0][i]||n});c.out.forEach(function(n,i){m.out[n]=r[1][i]||n});
+      mapDevNames(obj,function(k,n){return m[k][n]||n});
+      return obj;
+    }).catch(function(){return obj});  // an engine that does not know midi.resolve: keep the names as they are
+  }
+  function loadProject(obj,path){return resolveDevNames(obj).then(function(){return loadProject0(obj,path)})}
+  function loadProject0(obj,path){
     busy(true,'Loading project...');
     project.loading=true;clearProject();
     var saved=obj.nodes||[];
@@ -2072,16 +2123,18 @@
       scanData=d;list();
       var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
       if(!pref('autoStartAudio')){updateAudioPill();return}
-      return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();settings.audio=cfg}).catch(function(e){say('Audio could not start: '+e.message);openSettings()});
+      return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();if(cfg.device&&st.device)cfg.device=st.device;settings.audio=cfg}).catch(function(e){say('Audio could not start: '+e.message);openSettings()});
     }).then(function(){
       return api.call('midi.inputs').then(function(avail){
         AVAIL_IN=avail.map(function(a){return a.name});
-        return setMidi(settings.midiInputs||[]);
+        var o={midiInputs:settings.midiInputs||[]};
+        return resolveDevNames(o).then(function(){settings.midiInputs=o.midiInputs;return setMidi(settings.midiInputs)});
       });
     }).then(function(){
       return api.call('midi.outputs').then(function(avail){
         AVAIL_OUT=avail.map(function(a){return a.name});
-        return setMidiOut(settings.midiOutputs||[]);
+        var o={midiOutputs:settings.midiOutputs||[]};
+        return resolveDevNames(o).then(function(){settings.midiOutputs=o.midiOutputs;return setMidiOut(settings.midiOutputs)});
       });
     }).then(function(){return api.call('audio.devices').then(function(d){audioDevs=d})
     }).then(function(){

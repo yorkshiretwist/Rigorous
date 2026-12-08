@@ -271,6 +271,11 @@ svg.wires path.tmp.pair{stroke-dasharray:none;opacity:.55}
 .split:hover,.split.on,.split:focus-visible{background:var(--sel);outline:0}
 .app>.side,.app>.insp{overflow:auto}
 .canvas,.side,.insp{max-height:none}
+/* plugin pane: header (favourites, tabs, search, chips) stays put; only the list scrolls */
+.app>.side{display:flex;flex-direction:column;overflow:hidden}
+.side>.plist{flex:1 1 auto;min-height:0;overflow-y:auto}
+.side>*:not(.plist){flex:none}
+@media(max-width:900px){.side>.plist{overflow:visible}}
 .ann{max-width:90ch}
 .port.inpair i{width:6px;height:6px;margin-top:-3px}
 .col.l .port.inpair i{left:6px}.col.r .port.inpair i{right:6px}
