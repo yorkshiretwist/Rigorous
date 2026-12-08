@@ -1,13 +1,23 @@
 name: rigorous-build
 
-# Run it by hand (Actions tab > rigorous-build > Run workflow) to build Rigorous for Windows, Linux and macOS and
-# get the apps as workflow artifacts (the run > Artifacts). Pushing a tag that starts with "v" also builds
-# and publishes a GitHub release. Ordinary pushes and pull requests do not run it, to save build minutes.
+# Builds Rigorous for Windows, Linux and macOS and publishes a GitHub release.
+#
+# It runs ONLY when you push a version tag, e.g.
+#
+#     git checkout main && git pull
+#     git tag v0.2.0
+#     git push origin v0.2.0
+#
+# (release.cmd does exactly that, after checking everything is in order.) Ordinary pushes to main never build
+# a release. The tag must be on a commit that is on main, or the workflow stops. The release notes are the
+# section of release.md whose heading is "## <version>"; if there is none, GitHub's generated notes are used.
+# You can also run it by hand (Actions tab > rigorous-build > Run workflow) to get the apps as workflow
+# artifacts (the run > Artifacts) without publishing anything.
 
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 env:
   NODE_VERSION: 24
@@ -16,8 +26,60 @@ defaults:
   run:
     shell: bash
 
+permissions:
+  contents: read
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Read the version and release notes
+        id: read
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::Tag ${GITHUB_REF_NAME} is not on main. Releases are only made from main."
+              exit 1
+            fi
+            publish=true
+          else
+            # a manual run: build only, no release
+            version=$(sed -nE 's/^## v?([0-9]+\.[0-9]+\.[0-9]+)([^0-9].*)?$/\1/p' release.md | head -n 1)
+            publish=false
+          fi
+          if [ -z "$version" ]; then
+            echo "::error::Could not work out the version"
+            exit 1
+          fi
+          # the notes: everything under the "## <version>" heading, up to the next "## " heading
+          awk -v v="$version" '
+            /^## /{ if (found) exit; if ($2 == v || $2 == "v" v) found=1; next }
+            found
+          ' release.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "No section for $version in release.md; the release will use generated notes."
+            rm release-notes.md
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Version $version, publish=$publish"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: ignore
+
   build:
+    needs: version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false # show the errors for every platform
@@ -52,10 +114,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libpulse-dev libjack-jackd2-dev libx11-dev libgtk-3-dev libgtk2.0-dev xvfb x11-utils pkg-config
 
-      - name: Set the version (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Set the app version
         working-directory: App
-        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
 
       - name: Install the app's dependencies
         working-directory: App
@@ -138,51 +199,65 @@ jobs:
           echo "App: $APP"
           xvfb-run -a node tests/app-smoke.mjs "$APP"
 
-      - name: Checksums
-        working-directory: App/dist
-        run: |
-          ls -la
-          for f in $(find . -maxdepth 1 -type f -name 'Rigorous-*' | sed 's|^\./||'); do (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | tee -a "SHA256SUMS-${{ matrix.name }}.txt"; done
-
       - name: Upload the app
         uses: actions/upload-artifact@v7
         with:
           name: Rigorous-${{ matrix.name }}
           path: |
             ${{ matrix.files }}
-            App/dist/SHA256SUMS-${{ matrix.name }}.txt
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [version, build]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    if: startsWith(github.ref, 'refs/tags/v')
+      contents: write # create the release
+      id-token: write # sign the build attestations
+      attestations: write # store the build attestations
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Parse release.md into title + notes
-        id: parse
-        run: |
-          TITLE=$(awk '/^# /{sub(/^# /,""); print; exit}' release.md)
-          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
-          awk '
-            !skipped && /^# / { skipped=1; next }
-            skipped && !bodystarted && /^$/ { next }
-            { bodystarted=1; print }
-          ' release.md > release_body.md
-
-      - name: Download the built apps
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
+      - name: Gather the files and work out their checksums
+        run: |
+          mkdir release-files
+          cp artifacts/Rigorous-Windows/* artifacts/Rigorous-Linux/* artifacts/Rigorous-macOS/* release-files/
+          cd release-files
+          sha256sum * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
+          cat SHA256SUMS.txt
+
+      # lets anyone prove a download was built by this workflow from this repository:
+      #   gh attestation verify <file> --repo yorkshiretwist/Rigorous
+      - uses: actions/attest-build-provenance@v4
         with:
-          name: ${{ steps.parse.outputs.title }}
-          body_path: release_body.md
-          generate_release_notes: true
-          files: artifacts/*/*
+          subject-path: release-files/*
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          v="v${{ needs.version.outputs.version }}"
+          if [ -f artifacts/release-notes/release-notes.md ]; then
+            # the notes from release.md, with the checksums added so they are visible without downloading anything
+            cp artifacts/release-notes/release-notes.md notes.md
+            {
+              echo
+              echo "### SHA-256 checksums"
+              echo
+              echo '```'
+              cat release-files/SHA256SUMS.txt
+              echo '```'
+            } >> notes.md
+            notes=(--notes-file notes.md)
+          else
+            notes=(--generate-notes)
+          fi
+          gh release create "$v" \
+            --verify-tag \
+            --title "Rigorous $v" \
+            "${notes[@]}" \
+            release-files/*

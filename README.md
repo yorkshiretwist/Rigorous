@@ -32,7 +32,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 
 ## Download
 
-Released versions are on the repository's **Releases** page. To try an unreleased build, open the **Actions** tab, pick a run of **rigorous-build** (they are started by hand, so there may not be a recent one), and download the artifact for your system.
+Released versions are on the repository's **Releases** page. To try an unreleased build, open the **Actions** tab, pick a run of **rigorous-build** (they are started by hand, so there may not be a recent one; a release build is made when a version tag is pushed), and download the artifact for your system.
 
 | System | File | Install |
 | --- | --- | --- |

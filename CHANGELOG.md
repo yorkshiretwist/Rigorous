@@ -2,7 +2,7 @@
 
 All notable changes to Rigorous. Each release's full notes are on the [Releases](https://github.com/yorkshiretwist/Rigorous/releases) page.
 
-## 0.1.0 (unreleased)
+## 0.1.0 - 2026-12-08
 
 - User guide website (GitHub Pages, rebuilt on every push to main), with a getting-started page, a glossary and screenshots. **Help > Documentation** and **Help > GitHub repository** open it and the repo.
 - **Help > View engine log** shows the engine log in a window (fixed-width font, coloured by line) with buttons to show the file in its folder and to copy it. It replaces "Where is the engine log?".
