@@ -87,13 +87,8 @@ projects opening.
 
 ## Making a release
 
-Only the maintainer does this. A release is built and published **only when a version tag is pushed**.
+Only the maintainer does this. A release is built and published **only when a version tag (`vX.Y.Z`) is pushed on a commit that is on `main`**. Ordinary pushes and merges never make one.
 
-1. Rewrite [`release.md`](release.md) for the new version: its first line (`# Rigorous <version>`) becomes the
-   release title and the rest the release notes. Add the version to [`CHANGELOG.md`](CHANGELOG.md).
-2. Run `release.cmd` (Windows). It asks for a commit message and a version, commits, tags `vX.Y.Z` and
-   pushes. The version in `App/package.json` is set from the tag during the build. On other systems, tag
-   and push by hand: `git tag v0.1.0 && git push origin main v0.1.0`.
-3. The [build workflow](.github/workflows/build.yml) builds the Windows, Linux and macOS apps and attaches
-   them, with checksums, to a new GitHub release. If a tag was a mistake, delete the release and the tag
-   (`git push origin --delete v0.1.0`) and tag again.
+1. In a pull request, add a section headed `## <version> - <date>` at the top of [`release.md`](release.md) (it becomes the release notes) and move the changes into a dated heading in [`CHANGELOG.md`](CHANGELOG.md). Merge it.
+2. Run `release.cmd` (Windows). It checks you are on an up-to-date, clean `main`, asks for the version, tags `vX.Y.Z` and pushes the tag. On other systems: `git checkout main && git pull && git tag -a v0.1.0 -m "Rigorous v0.1.0" && git push origin v0.1.0`. The version in `App/package.json` is set from the tag during the build.
+3. The [build workflow](.github/workflows/build.yml) builds and tests the Windows, Linux and macOS apps and attaches them, with `SHA256SUMS.txt` and build attestations, to a new GitHub release. If a tag was a mistake, delete the release and the tag (`git push origin --delete v0.1.0`) and tag again.

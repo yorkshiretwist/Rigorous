@@ -1,8 +1,15 @@
-# Rigorous 0.1.0
+# Releases
+
+The notes for each release, newest first. A release is published only when you push a version tag
+on a commit that is on `main` (see [CONTRIBUTING.md](CONTRIBUTING.md#making-a-release)); editing this
+file or anything else on `main` never builds one. The section whose heading is `## <version>`
+(for example `## 0.1.0 - 2026-12-08`) becomes the release notes for the tag `v<version>`.
+
+## 0.1.0 - 2026-12-08
 
 Thanks for trying Rigorous! This is an early release: it works, but expect rough edges. Grab the file for your operating system below.
 
-# What's in this version
+### What's in this version
 
 - A patch canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors (in windows of their own, so they can go on any monitor), auto layout and zoom. Drag a wire's end to move it to another port.
 - Duplicate a plugin from its properties panel (same settings, a numbered name and the same wires).
@@ -17,14 +24,14 @@ Thanks for trying Rigorous! This is an early release: it works, but expect rough
 
 Not yet: VST2 and AU plugins, LV2 on Windows and macOS, windows for LV2 plugins that use a Qt interface, sidechain inputs, plugin delay compensation, undo and redo.
 
-# Downloading and installing
+### Downloading and installing
 
 - **Windows**: download `Rigorous-0.1.0-windows-portable.exe` and double-click it. The exe is not code signed, so SmartScreen warns: choose **More info**, then **Run anyway**.
 - **Linux (64-bit)**: download `Rigorous-0.1.0-linux-x64.AppImage`, make it executable (`chmod +x Rigorous-*.AppImage`) and run it. If it won't start, try `./Rigorous-*.AppImage --appimage-extract-and-run`.
 - **macOS** (untested): download `Rigorous-0.1.0-macos-arm64.zip` (Apple silicon) or `Rigorous-0.1.0-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
 
-Each download has a matching checksum in `SHA256SUMS-<system>.txt`.
+The checksums of every file are listed below and in `SHA256SUMS.txt`. You can also check a download was built by this repository's workflow with `gh attestation verify <file> --repo yorkshiretwist/Rigorous`.
 
-# Having trouble?
+### Having trouble?
 
 Open an issue on this repo with your OS, the plugin's name and format (VST3 or CLAP), what you did, and the engine log if you can (Help > Where is the engine log?).

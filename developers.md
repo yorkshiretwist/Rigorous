@@ -133,10 +133,10 @@ Not handled: a plugin that hangs (no crash, so no restart), and a crash on a thr
 
 ## CI and releases
 
-- `.github/workflows/tests.yml` — on a manual run and on a `v*` tag: the JavaScript parses and the unit tests pass.
-- `.github/workflows/build.yml` — on a manual run (Actions tab > rigorous-build > Run workflow) and on a `v*` tag, to save build minutes: builds the engine, smoke-tests it, packages the app on **Windows, Linux (Ubuntu 22.04, so only glibc 2.35 is needed) and macOS**, and uploads each as an artifact (the run > Artifacts). A tag starting with `v` also publishes a GitHub release, using `release.md` for the title and notes.
+- `.github/workflows/tests.yml` — on every pull request, on pushes to `main` and by hand: the JavaScript parses and the unit tests pass.
+- `.github/workflows/build.yml` — on a version tag (`vX.Y.Z`) and on a manual run (Actions tab > rigorous-build > Run workflow), to save build minutes: builds the engine, smoke-tests it, packages the app on **Windows, Linux (Ubuntu 22.04, so only glibc 2.35 is needed) and macOS**, and uploads each as an artifact (the run > Artifacts). A tag also publishes a GitHub release (only if the tagged commit is on `main`), with the section of `release.md` headed `## <version>` as its notes, a `SHA256SUMS.txt` and build attestations. A manual run publishes nothing.
 
-To make a release on Windows run `release.cmd`: it asks for a commit message and version, commits, tags `vX.Y.Z` and pushes. The version in `App/package.json` is set from the tag during the build.
+To make a release, merge the new `release.md` section and changelog entry to `main`, then run `release.cmd` (see [CONTRIBUTING.md](CONTRIBUTING.md#making-a-release)). The version in `App/package.json` is set from the tag during the build.
 
 ## Known gaps
 
