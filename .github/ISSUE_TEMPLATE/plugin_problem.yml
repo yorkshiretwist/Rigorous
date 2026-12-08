@@ -39,6 +39,6 @@ body:
     id: details
     attributes:
       label: Details
-      description: What you did and what you saw. Does the plugin work in another host? Attach the engine log (Help > Where is the engine log?).
+      description: What you did and what you saw. Does the plugin work in another host? Attach the engine log (Help > View engine log).
     validations:
       required: true

@@ -1,5 +1,5 @@
 // Electron main process: starts the audio engine, bridges it to the renderer, and owns files, settings and the window.
-const { app, BrowserWindow, ipcMain, dialog, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, screen, shell } = require('electron');
 
 // Linux: Chromium runs with its normal defaults (sandbox and GPU on), the same as the MIDI Toolbox app, which draws fine on the
 // same machines. These are opt-in fallbacks for systems where that fails: RIGOROUS_NO_GPU=1 turns off GPU compositing, and
@@ -257,6 +257,24 @@ app.whenReady().then(() => {
   ipcMain.handle('recovery:read', () => { try { return fs.readFileSync(recoveryFile(), 'utf8'); } catch { return null; } });
   ipcMain.handle('recovery:clear', () => { try { fs.rmSync(recoveryFile(), { force: true }); } catch { /* ignore */ } return true; });
   ipcMain.handle('app:logPath', () => path.join(app.getPath('userData'), 'engine.log'));
+  // The engine log for the Help > View engine log window: its path and (the end of) its text. A very long log is cut at the start.
+  ipcMain.handle('app:readLog', () => {
+    const file = path.join(app.getPath('userData'), 'engine.log');
+    const max = 1024 * 1024;
+    try {
+      const buf = fs.readFileSync(file);
+      const cut = buf.length > max;
+      return { path: file, text: buf.subarray(cut ? buf.length - max : 0).toString('utf8'), truncated: cut };
+    } catch (e) { return { path: file, text: '', truncated: false, error: e.message }; }
+  });
+  ipcMain.handle('app:showLog', () => {
+    const file = path.join(app.getPath('userData'), 'engine.log');
+    if (fs.existsSync(file)) shell.showItemInFolder(file); else shell.openPath(app.getPath('userData'));
+    return true;
+  });
+  // Only the project's own web pages can be opened from the page (Help menu), never an address the page supplies.
+  const EXTERNAL = { docs: 'https://yorkshiretwist.github.io/Rigorous/', repo: 'https://github.com/yorkshiretwist/Rigorous' };
+  ipcMain.handle('app:openExternal', (e, which) => { if (EXTERNAL[which]) { shell.openExternal(EXTERNAL[which]); return true; } return false; });
   createWindow();
 });
 

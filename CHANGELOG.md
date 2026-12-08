@@ -4,6 +4,8 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 
 ## 0.1.0 (unreleased)
 
+- User guide website (GitHub Pages, rebuilt on every push to main), with a getting-started page, a glossary and screenshots. **Help > Documentation** and **Help > GitHub repository** open it and the repo.
+- **Help > View engine log** shows the engine log in a window (fixed-width font, coloured by line) with buttons to show the file in its folder and to copy it. It replaces "Where is the engine log?".
 - Gain on audio wires: a slider from -inf to +12 dB (0 dB by default), controllable by MIDI.
 - Duplicate plugin button in the plugin properties panel.
 - Crash resilience: the app restarts a crashed audio engine, restores the project with the guilty plugin switched off, and keeps a recovery copy of the open project.
@@ -11,8 +13,8 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 - LV2 plugins with an external window (the KXStudio `external-ui` extension, for example Yoshimi) now have a window.
 - Audio and MIDI monitors and the Performance window are separate windows (not panels in the main window): put them on any monitor, outside the main window. Their positions are remembered.
 - Preferences window, light and system themes, colour-blind-friendly wire colours.
-- Performance window: CPU, memory, audio load and per-plugin processing time.
-- Draggable wire ends; plugins with many outputs; plugins that output MIDI.
+- Performance window: CPU, memory, audio load and per-plugin processing time. A **Show threads** switch (off by default) adds the CPU of each thread in the audio engine, which shows work a plugin does on threads of its own.
+- Draggable wire ends; plugins with many outputs; plugins that output MIDI. Escape, or anything else that interrupts a wire drag, now cancels the wire instead of leaving a loose dashed wire on the canvas.
 - Linux: plugin windows (X11, also under Wayland), JACK driver.
 - `.rigo` project files open by double-click, with a single running instance.
 - Project file schema now covers MIDI output devices and per-plugin window settings.

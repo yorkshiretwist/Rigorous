@@ -1,0 +1,253 @@
+{
+ "format": "rigorous-project",
+ "version": 1,
+ "engine": {
+  "audio": {
+   "sampleRate": 48000,
+   "bufferSize": 512,
+   "useInput": true
+  },
+  "midiInputs": [
+   "Oxygen 25"
+  ],
+  "midiOutputs": []
+ },
+ "tempo": 120,
+ "view": {
+  "zoom": 1,
+  "scrollLeft": 0,
+  "scrollTop": 0
+ },
+ "learn": {},
+ "nodes": [
+  {
+   "id": "midi:Oxygen 25",
+   "kind": "midi-in",
+   "x": 30,
+   "y": 60,
+   "device": "Oxygen 25",
+   "learn": {}
+  },
+  {
+   "id": "n1",
+   "kind": "plugin",
+   "x": 280,
+   "y": 40,
+   "learn": {},
+   "format": "vst3",
+   "path": "C:\\Program Files\\Common Files\\VST3\\ChordGenius.vst3",
+   "uid": "ABCDEF019182FAEB4B4F424943475452",
+   "title": "ChordGenius",
+   "selfDpi": false,
+   "power": true,
+   "bypass": false,
+   "guiOpen": false,
+   "ports": {
+    "ins": [
+     {
+      "id": "m0",
+      "label": "MIDI",
+      "type": "midi",
+      "on": true
+     },
+     {
+      "id": "i0",
+      "label": "L",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     },
+     {
+      "id": "i1",
+      "label": "R",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     }
+    ],
+    "outs": [
+     {
+      "id": "mo0",
+      "label": "MIDI",
+      "type": "midi",
+      "on": true
+     },
+     {
+      "id": "o0",
+      "label": "L",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     },
+     {
+      "id": "o1",
+      "label": "R",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     }
+    ]
+   },
+   "name": "Chords"
+  },
+  {
+   "id": "n2",
+   "kind": "plugin",
+   "x": 560,
+   "y": 40,
+   "learn": {},
+   "format": "vst3",
+   "path": "C:\\Program Files\\Common Files\\VST3\\Odin2.vst3",
+   "uid": "ABCDEF019182FAEB574157414F44494E",
+   "title": "Odin2",
+   "selfDpi": false,
+   "power": true,
+   "bypass": false,
+   "guiOpen": false,
+   "ports": {
+    "ins": [
+     {
+      "id": "m0",
+      "label": "MIDI",
+      "type": "midi",
+      "on": true
+     }
+    ],
+    "outs": [
+     {
+      "id": "o0",
+      "label": "L",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     },
+     {
+      "id": "o1",
+      "label": "R",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     }
+    ]
+   },
+   "name": "Lead synth"
+  },
+  {
+   "id": "n3",
+   "kind": "plugin",
+   "x": 840,
+   "y": 40,
+   "learn": {},
+   "format": "vst3",
+   "path": "C:\\Program Files\\Common Files\\VST3\\BritChannel.vst3",
+   "uid": "F2AEE70D00DE4F4E416E6F6242727431",
+   "title": "BritChannel",
+   "selfDpi": false,
+   "power": true,
+   "bypass": false,
+   "guiOpen": false,
+   "ports": {
+    "ins": [
+     {
+      "id": "i0",
+      "label": "L",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     },
+     {
+      "id": "i1",
+      "label": "R",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     }
+    ],
+    "outs": [
+     {
+      "id": "o0",
+      "label": "L",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     },
+     {
+      "id": "o1",
+      "label": "R",
+      "type": "audio",
+      "on": true,
+      "pg": 0
+     }
+    ]
+   },
+   "name": "Amp"
+  },
+  {
+   "id": "aout",
+   "kind": "audio-out",
+   "x": 1100,
+   "y": 60,
+   "learn": {}
+  }
+ ],
+ "connections": [
+  {
+   "id": 1,
+   "a": "midi:Oxygen 25",
+   "pa": [
+    "m0"
+   ],
+   "b": "n1",
+   "pb": [
+    "m0"
+   ],
+   "type": "midi",
+   "en": true,
+   "filter": {}
+  },
+  {
+   "id": 2,
+   "a": "n1",
+   "pa": [
+    "mo0"
+   ],
+   "b": "n2",
+   "pb": [
+    "m0"
+   ],
+   "type": "midi",
+   "en": true,
+   "filter": {}
+  },
+  {
+   "id": 3,
+   "a": "n2",
+   "pa": [
+    "o0",
+    "o1"
+   ],
+   "b": "n3",
+   "pb": [
+    "i0",
+    "i1"
+   ],
+   "type": "audio",
+   "en": true
+  },
+  {
+   "id": 4,
+   "a": "n3",
+   "pa": [
+    "o0",
+    "o1"
+   ],
+   "b": "aout",
+   "pb": [
+    "i0",
+    "i1"
+   ],
+   "type": "audio",
+   "en": true
+  }
+ ]
+}

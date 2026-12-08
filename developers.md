@@ -1,6 +1,6 @@
 # Rigorous — developer guide
 
-How Rigorous is put together, how to build and test it on Windows, Linux and macOS, and how releases are made. For using the app, see the [README](README.md) and the [user guide](docs/user-guide.md). Design decisions and history are in [docs/PLAN.md](docs/PLAN.md).
+How Rigorous is put together, how to build and test it on Windows, Linux and macOS, and how releases are made. For using the app, see the [README](README.md) and the [user guide](https://yorkshiretwist.github.io/Rigorous/). Design decisions and history are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Layout
 
@@ -11,7 +11,7 @@ Rigorous/
   UI/         The renderer (plain JavaScript, no framework): canvas, inspector, dialogs, monitors
   schemas/    project.schema.json
   tests/      Engine smoke tests (Node) and unit tests (tests/unit)
-  docs/       user-guide.md, PLAN.md
+  docs/       guide/ (the user guide source), build.mjs (builds the site), screenshots/ (retakes the pictures), PLAN.md
   .github/    build.yml (all three systems) and tests.yml
 ```
 

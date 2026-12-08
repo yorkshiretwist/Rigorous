@@ -56,7 +56,7 @@ Artifacts from the Actions tab are downloaded as a `.zip` containing the file ab
 6. **Play.** Notes from the keyboard reach the instrument, and its sound reaches Main out.
 7. **Save** with Ctrl+S (Cmd+S on macOS).
 
-The full walkthrough is in the **[user guide](docs/user-guide.md)**.
+The full walkthrough is in the **[user guide](https://yorkshiretwist.github.io/Rigorous/)**, which is also in the app's **Help > Documentation** menu.
 
 ### Where Rigorous looks for plugins
 
@@ -86,7 +86,7 @@ Not in 0.1.0 on any system: VST2 and AU plugins, and LV2 on Windows and macOS; s
 
 ## Having trouble?
 
-Open an issue on this repo with your system, the plugin's name and format, and what you did. The engine writes a log (Help > Where is the engine log?); attach it if you can.
+Open an issue on this repo with your system, the plugin's name and format, and what you did. The engine writes a log (Help > View engine log); attach it if you can.
 
 ## For developers
 

@@ -104,7 +104,7 @@ class Engine {
   json audioStart(const json& cfg, std::string& err);
   void audioStop();
   json audioStatus();
-  json perf();  // this process's CPU and memory, the audio callback's load, and each plugin's share
+  json perf(bool threads = false);  // this process's CPU and memory, the audio callback's load, and each plugin's share (and, if asked, each thread's)
   json midiInputs();
   void midiSetInputs(const std::vector<std::string>& names);
   json midiOutputs();
@@ -153,6 +153,7 @@ class Engine {
   std::atomic<uint64_t> audioNs_{0};  // time the audio thread has spent in process() in all
   uint64_t perfWall_ = 0, perfProc_ = 0, perfAudio_ = 0;
   std::map<int, uint64_t> perfBusy_;
+  std::map<uint64_t, uint64_t> perfThreads_;  // thread id -> CPU time (ns) at the last reading
   std::map<std::pair<int, std::string>, double> parDirty_;
   std::unique_ptr<RtAudio> rt_;
   bool running_ = false;

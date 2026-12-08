@@ -435,7 +435,7 @@ static json handle(const std::string& m, const json& p) {
   if (m == "audio.start") { std::string err; json r = g_engine->audioStart(p, err); if (!err.empty()) throw std::runtime_error(err); return r; }
   if (m == "audio.stop") { g_engine->audioStop(); return g_engine->audioStatus(); }
   if (m == "audio.status") return g_engine->audioStatus();
-  if (m == "perf.get") return g_engine->perf();
+  if (m == "perf.get") return g_engine->perf(p.value("threads", false));
   if (m == "midi.inputs") return g_engine->midiInputs();
   if (m == "midi.setInputs") { std::vector<std::string> n; for (auto& x : p["names"]) n.push_back(x.get<std::string>()); g_engine->midiSetInputs(n); return true; }
   if (m == "midi.outputs") return g_engine->midiOutputs();

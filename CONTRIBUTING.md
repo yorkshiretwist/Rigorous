@@ -8,14 +8,14 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - **Report a bug** or ask a question: [open an issue](https://github.com/yorkshiretwist/Rigorous/issues/new/choose).
   Say what you did, what you expected and what happened, and include your operating system, the Rigorous
   version, and the plugin's name, format (VST3 or CLAP) and version. Attach the engine log if you can
-  (Help > Where is the engine log?).
+  (Help > View engine log).
 - **Test on Linux and macOS.** Linux has had much less testing than Windows, and **macOS has had none**: the
   author has no Mac, so every macOS feature is unconfirmed. Reports of what works and what does not, with the
   plugin and audio driver you used, are very welcome, and a Mac contributor who can test and fix macOS
   problems would be a big help.
 - **Suggest a feature.** Explain the problem you want solved (the musical or live situation), not just the
   solution.
-- **Improve the documentation**, especially the [user guide](docs/user-guide.md).
+- **Improve the documentation**, especially the [user guide](https://yorkshiretwist.github.io/Rigorous/) (the Markdown is in `docs/guide`).
 - **Send a pull request.** For anything bigger than a small fix, open an issue first so we can agree the
   approach before you spend time on it.
 
@@ -79,7 +79,7 @@ projects opening.
 - Keep each pull request to one change, and describe what it does and why.
 - Add or update tests where it makes sense, and make sure the checks above pass.
 - Match the style of the surrounding code and comments.
-- Update the [user guide](docs/user-guide.md) if behaviour changes, and the README's feature list or
+- Update the [user guide](https://yorkshiretwist.github.io/Rigorous/) if behaviour changes, and the README's feature list or
   system table if what is supported changes.
 - Real-time audio code (anything the audio callback runs in `Engine/src/engine.cpp`) must not allocate,
   lock or block. If in doubt, say so in the pull request.

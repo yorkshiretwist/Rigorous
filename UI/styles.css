@@ -94,7 +94,7 @@ input[type=search],input[type=text],input[type=number],select{width:100%;backgro
 .sc-def{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:8px 0}.sc-def select{width:auto;margin-left:auto}
 /* canvas */
 .canvas{position:relative;overflow:auto;min-height:0;min-width:0;background-color:var(--inset);background-image:radial-gradient(#252a33 1px,transparent 1px);background-size:20px 20px;touch-action:none}
-.zoomer{position:relative}
+.zoomer{position:relative;min-width:100%;min-height:100%;overflow:clip}  /* clip: a wire that bulges past the stage must not add scrollbars */
 .stage{position:absolute;left:0;top:0;transform-origin:0 0}
 .zoomgrp{display:inline-flex;align-items:center;gap:2px}.zval{font:12px var(--mono);min-width:44px;text-align:center;color:var(--mute)}.zoomgrp .btn{min-width:28px;padding-inline:8px}.btn:disabled{opacity:.4;cursor:default}
 svg.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
@@ -432,6 +432,8 @@ body{padding:0!important}
 
 .mwin.perf{min-width:380px}
 .perf .pbody{padding:10px 14px;overflow:auto;flex:1;font-size:12.5px}
+.perf .pfoot{padding:6px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+.perf .pfoot label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
 .ptab{width:100%;border-collapse:collapse}
 .ptab th{text-align:left;color:var(--mute);font-weight:500;padding:4px 6px;border-bottom:1px solid var(--line)}
 .ptab td{padding:4px 6px;border-bottom:1px solid var(--line)}
@@ -495,3 +497,11 @@ svg.wires path.ghost{opacity:.3}
 .mgain{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 0;background:var(--inset);border-left:1px solid var(--line)}
 .mgain output{font-size:10.5px;color:var(--mute);white-space:nowrap}
 .mgain input{flex:1;min-height:0;margin:0;writing-mode:vertical-lr;direction:rtl;accent-color:var(--sel)}
+
+/* engine log window */
+.logview{margin:0;max-height:55vh;overflow:auto;white-space:pre;background:var(--inset,#0b0d10);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:12px;line-height:1.45;tab-size:4;user-select:text}
+.logview .lg-tag{color:var(--midi);font-weight:600}
+.logview .lg-num{color:var(--audio)}
+.logview .lg-str{color:var(--ok)}
+.logview .lg-warn{color:var(--audio)}
+.logview .lg-err{color:var(--bad)}

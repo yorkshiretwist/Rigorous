@@ -8,7 +8,9 @@
 #include <thread>
 #ifdef _WIN32
 #include <psapi.h>
+#include <tlhelp32.h>
 #else
+#include <dirent.h>
 #include <unistd.h>
 #include <fstream>
 #endif
@@ -113,6 +115,68 @@ static uint64_t procRamBytes() {
   return (uint64_t)rss * (uint64_t)sysconf(_SC_PAGESIZE);
 #endif
 }
+// One thread of this process: its total CPU time, and what started it. On Windows that is the module the thread's entry point lies in
+// (a plugin's own DLL when a plugin made the thread); on Linux it is the thread's name.
+struct ThreadSample { uint64_t id = 0, cpuNs = 0; std::string owner; int prio = 0; bool generic = false; };
+static std::vector<ThreadSample> sampleThreads() {
+  std::vector<ThreadSample> out;
+#ifdef _WIN32
+  using QueryFn = LONG(NTAPI*)(HANDLE, int, PVOID, ULONG, PULONG);
+  static QueryFn query = (QueryFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread");
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap == INVALID_HANDLE_VALUE) return out;
+  DWORD pid = GetCurrentProcessId();
+  HMODULE self = GetModuleHandleW(nullptr);
+  THREADENTRY32 te{}; te.dwSize = sizeof te;
+  auto v = [](FILETIME f) { return ((uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime) * 100ull; };
+  for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
+    if (te.th32OwnerProcessID != pid) continue;
+    HANDLE h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+    if (!h) continue;
+    FILETIME c, e, k, u;
+    if (GetThreadTimes(h, &c, &e, &k, &u)) {
+      ThreadSample s; s.id = te.th32ThreadID; s.cpuNs = v(k) + v(u); s.prio = GetThreadPriority(h);
+      PVOID start = nullptr;
+      HMODULE hm = nullptr;
+      if (query && query(h, 9 /* ThreadQuerySetWin32StartAddress */, &start, sizeof start, nullptr) == 0 && start &&
+          GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)start, &hm)) {
+        wchar_t w[MAX_PATH]; DWORD n = GetModuleFileNameW(hm, w, MAX_PATH);
+        std::wstring ws(w, n);
+        size_t sl = ws.find_last_of(L"\\/");
+        if (sl != std::wstring::npos) ws = ws.substr(sl + 1);
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), nullptr, 0, nullptr, nullptr);
+        if (bytes > 0) { s.owner.resize((size_t)bytes); WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), s.owner.data(), bytes, nullptr, nullptr); }
+        if (hm == self) s.owner = "Rigorous engine";
+        else {
+          std::string lo = s.owner; for (auto& ch : lo) ch = (char)std::tolower((unsigned char)ch);
+          // threads started through the C runtime or the system show that DLL, which says nothing about who wanted the thread
+          for (const char* g : {"ntdll", "kernel32", "kernelbase", "ucrtbase", "msvcp", "vcruntime", "msvcr"}) if (lo.rfind(g, 0) == 0) s.generic = true;
+        }
+      }
+      out.push_back(std::move(s));
+    }
+    CloseHandle(h);
+  }
+  CloseHandle(snap);
+#else
+  if (DIR* d = opendir("/proc/self/task")) {
+    while (dirent* de = readdir(d)) {
+      if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
+      std::ifstream f(std::string("/proc/self/task/") + de->d_name + "/stat");
+      std::string st((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+      size_t a = st.find('('), b = st.rfind(')');
+      if (a == std::string::npos || b == std::string::npos || b < a) continue;
+      unsigned long long ut = 0, stm = 0;
+      if (sscanf(st.c_str() + b + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &ut, &stm) != 2) continue;
+      ThreadSample s; s.id = (uint64_t)std::atoll(de->d_name); s.owner = st.substr(a + 1, b - a - 1);
+      s.cpuNs = (uint64_t)((ut + stm) * (1000000000.0 / (double)sysconf(_SC_CLK_TCK)));
+      out.push_back(std::move(s));
+    }
+    closedir(d);
+  }
+#endif
+  return out;
+}
 struct BusyTimer {
   std::atomic<uint64_t>& a; uint64_t t0 = wallNs();
   explicit BusyTimer(std::atomic<uint64_t>& x) : a(x) {}
@@ -120,7 +184,7 @@ struct BusyTimer {
 };
 
 // CPU is a percentage of one core (as the Task Manager's "per core" view); the audio load is a percentage of real time (100 means the callback takes as long as the audio it makes).
-json Engine::perf() {
+json Engine::perf(bool threads) {
   uint64_t now = wallNs(), proc = procCpuNs(), audio = audioNs_.load(std::memory_order_relaxed);
   double dw = perfWall_ ? (double)(now - perfWall_) : 0;
   json r;
@@ -137,6 +201,20 @@ json Engine::perf() {
     nodes.push_back({{"nodeId", kv.first}, {"cpu", dw > 0 ? (double)(b - pb) / dw * 100.0 : 0.0}});
   }
   r["nodes"] = nodes;
+  if (threads) {
+    // each thread's CPU since the last reading that asked for threads; the first reading has nothing to compare with and reports 0
+    uint64_t audioTid = g_audioThreadId.load(std::memory_order_relaxed);
+    std::map<uint64_t, uint64_t> seen;
+    json list = json::array();
+    for (auto& s : sampleThreads()) {
+      auto it = perfThreads_.find(s.id);
+      double cpu = dw > 0 && it != perfThreads_.end() ? (double)(s.cpuNs - it->second) / dw * 100.0 : 0.0;
+      seen[s.id] = s.cpuNs;
+      list.push_back({{"id", s.id}, {"cpu", cpu}, {"owner", s.owner}, {"prio", s.prio}, {"generic", s.generic}, {"audio", s.id == audioTid}});  // (never true on Linux, where the audio thread's id is not a system thread id)
+    }
+    perfThreads_.swap(seen);
+    r["threads"] = list;
+  } else perfThreads_.clear();
   perfWall_ = now; perfProc_ = proc; perfAudio_ = audio;
   return r;
 }

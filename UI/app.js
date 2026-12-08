@@ -805,11 +805,14 @@
   (function(){
     var app=document.getElementById('app'),cv=document.getElementById('canvas'),zm=document.getElementById('zoomer'),ZMIN=0.25,ZMAX=2;
     function fit(){
-      var w=cv.clientWidth,h=cv.clientHeight,mx=0,my=0;
+      var mx=0,my=0;
       nodes.forEach(function(n){var e=els[n.id];if(!e)return;mx=Math.max(mx,n.x+e.offsetWidth);my=Math.max(my,n.y+e.offsetHeight)});
-      var sw=Math.max(w/zoom,mx+40),sh=Math.max(h/zoom,my+40);
-      stage.style.width=sw+'px';stage.style.height=sh+'px';stage.style.transform='scale('+zoom+')';
-      zm.style.width=sw*zoom+'px';zm.style.height=sh*zoom+'px';
+      // The stage covers the nodes, or the whole canvas if that is bigger. "The whole canvas" is left to CSS (min-width and min-height of
+      // 100% on the zoomer, and 100% / zoom on the stage) and not measured here: clientWidth and clientHeight are rounded and change when
+      // a scrollbar appears, so sizing from them made the stage a fraction of a pixel too big, which showed a scrollbar, which changed the
+      // size, which removed it again: the scrollbars flickered on every frame.
+      stage.style.width='max('+(mx+40)+'px, calc(100% / '+zoom+'))';stage.style.height='max('+(my+40)+'px, calc(100% / '+zoom+'))';stage.style.transform='scale('+zoom+')';
+      zm.style.width=(mx+40)*zoom+'px';zm.style.height=(my+40)*zoom+'px';
       document.getElementById('zval').textContent=Math.round(zoom*100)+'%';
       document.getElementById('zout').disabled=zoom<=ZMIN+1e-6;document.getElementById('zin').disabled=zoom>=ZMAX-1e-6;
     }
@@ -916,7 +919,15 @@
     tmp=null;drag=null;paint(null);stage.querySelectorAll('.cand').forEach(function(e){e.classList.remove('cand')});
     hint.hidden=true;stage.classList.remove('bad');delete stage.dataset.drag;drawWires();
   }
+  // A wire that is being dragged is only a picture until it is dropped on a port. If the drag ends any way other than a release (the pointer
+  // is cancelled, the window loses focus, Escape is pressed), nothing was connected, so the picture must go: it used to stay behind.
+  function cancelWire(){if(tmp){endWire();say('Wire cancelled')}}
+  stage.addEventListener('pointercancel',cancelWire);
+  stage.addEventListener('lostpointercapture',function(){if(drag&&drag.wire)cancelWire()});  // after a normal release the drag is already over, so this does nothing
+  window.addEventListener('blur',cancelWire);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&tmp){cancelWire();e.preventDefault()}});
   stage.addEventListener('pointerdown',function(e){
+    if(tmp)cancelWire();  // a button went down while a wire was still "being dragged": that drag never ended
     if(e.button!==0)return;  // middle button pans the canvas (below), right button does nothing
     var wh=e.target.closest&&e.target.closest('.wh'),wc=e.target.closest('.wchip'),wp=e.target.closest('path[data-c]');
     if(wh){
@@ -1186,9 +1197,11 @@
     var el=(pop?pop.doc:document).createElement('div');el.className='mwin perf'+(pop?' pop':'');el.setAttribute('role','dialog');el.setAttribute('aria-label','Performance');
     if(!pop){el.style.left=Math.max(8,innerWidth-560)+'px';el.style.top='90px';el.style.width='520px';el.style.height='480px';el.style.zIndex=++monZ}
     if(pop)pop.doc.title='Performance';
-    el.innerHTML='<div class="title"><span class="mt">Performance</span><button class="mx" aria-label="Close window" title="Close">×</button></div><div class="pbody" aria-live="off"><p class="mute" style="margin:0">Measuring...</p></div>';
+    el.innerHTML='<div class="title"><span class="mt">Performance</span><button class="mx" aria-label="Close window" title="Close">×</button></div><div class="pbody" aria-live="off"><p class="mute" style="margin:0">Measuring...</p></div><div class="pfoot"><label><input type="checkbox" class="pthr"> Show threads</label></div>';
     (pop?pop.doc:document).body.appendChild(el);
-    w.el=el;w.pop=pop;perfWin=w;
+    w.el=el;w.pop=pop;perfWin=w;w.threads=false;
+    // The per-thread table is off until asked for: the engine does not collect it either, and the window starts simple.
+    el.querySelector('.pthr').addEventListener('change',function(ev){w.threads=ev.target.checked;tick()});
     w.close=function(){if(w.gone)return;w.gone=true;clearInterval(w.timer);el.remove();perfWin=null;if(pop)pop.close()};
     el.querySelector('.mx').addEventListener('click',w.close);
     if(!pop)el.addEventListener('pointerdown',function(){el.style.zIndex=++monZ});
@@ -1199,7 +1212,7 @@
       tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);e.preventDefault()});
     function tick(){
       if(pop&&!pop.alive())return;
-      Promise.all([api.call('perf.get'),window.host.metrics?window.host.metrics():Promise.resolve([])]).then(function(r){
+      Promise.all([api.call('perf.get',{threads:w.threads}),window.host.metrics?window.host.metrics():Promise.resolve([])]).then(function(r){
         if(w.gone)return;
         var e=r[0],ui=r[1]||[],uiCpu=0,uiRam=0,named={Browser:'Main process',Tab:'Window',GPU:'Graphics',Utility:'Helper'},rows=[];
         ui.forEach(function(p){uiCpu+=p.cpu;uiRam+=p.ram});
@@ -1215,6 +1228,15 @@
         var ps=(e.nodes||[]).map(function(x){var n=byEid(x.nodeId);return n&&!n.io?{name:dispName(n),cpu:x.cpu,off:!n.power||n.bypass&&n.bypId===undefined}:null}).filter(Boolean).sort(function(a,b){return b.cpu-a.cpu});
         h+='<table class="ptab"><thead><tr><th>Plugin</th><th colspan="2">Processing (one core = 100%)</th><th></th></tr></thead><tbody>'+(ps.length?ps.map(function(p){return '<tr><td>'+escapeHtml(p.name)+(p.off?' <span class="mute">(off)</span>':'')+'</td><td class="num">'+p.cpu.toFixed(1)+'%</td><td>'+bar(p.cpu)+'</td><td></td></tr>'}).join(''):'<tr><td class="mute" colspan="4">No plugins loaded.</td></tr>')+'</tbody></table>';
         h+='<p class="mute" style="font-size:11.5px;margin:10px 0 0">Plugins run inside the audio engine, so their memory cannot be separated from the engine\'s. Their processing time can. Time a plugin spends drawing its own window is not included.</p>';
+        if(w.threads&&e.threads){
+          // Every thread of the audio engine, busiest first. A thread a plugin started shows the plugin's file: its work is not counted in the plugin's processing time above.
+          var prioName={15:'time-critical',2:'highest',1:'above normal',0:'normal','-1':'below normal','-2':'lowest','-15':'idle'},th=e.threads.slice().sort(function(a,b){return b.cpu-a.cpu}),shown=th.filter(function(t){return t.cpu>=0.1}),quiet=th.length-shown.length;
+          h+='<h3 style="margin:14px 0 4px;font-size:13px">Audio engine threads</h3><table class="ptab"><thead><tr><th>Thread</th><th colspan="2">CPU (one core = 100%)</th><th>Priority</th></tr></thead><tbody>'+
+            (shown.length?shown.map(function(t){
+              var nm=t.audio?'Audio callback':t.generic?'System runtime thread':t.owner||'Unknown',tip=t.generic?' title="Started through '+escapeHtml(t.owner)+', which does not say which part of the program wanted it"':'';
+              return '<tr><td'+tip+'>'+escapeHtml(nm)+' <span class="mute mono">#'+t.id+'</span></td><td class="num">'+t.cpu.toFixed(1)+'%</td><td>'+bar(t.cpu)+'</td><td class="num">'+(prioName[t.prio]!==undefined?prioName[t.prio]:t.prio)+'</td></tr>'}).join(''):'<tr><td class="mute" colspan="4">No busy threads.</td></tr>')+'</tbody></table>'+
+            '<p class="mute" style="font-size:11.5px;margin:6px 0 0">'+quiet+(quiet===1?' idle thread is':' idle threads are')+' not listed. A thread that shows a plugin\'s file was started by that plugin: its work is part of the audio engine\'s CPU but not of the plugin\'s processing time above.</p>';
+        }
         w.el.querySelector('.pbody').innerHTML=h;
       }).catch(function(err){if(!w.gone)w.el.querySelector('.pbody').textContent='Could not read the performance data: '+(err&&err.message||err)});
     }
@@ -1779,13 +1801,34 @@
     {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{t:'Recent files',recent:1},{sep:1},{t:'Exit',k:'exit'}]},
     {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'},{sep:1},{t:'MIDI triggers...',k:'triggers'},{t:'Performance...',k:'perf'},{sep:1},{t:'Preferences...',k:'prefs'}]},
     {label:'Engine',items:[{t:'Audio and MIDI settings...',k:'settings'},{t:'Scan for plugins...',k:'scan'},{sep:1},{t:'Close all plugin windows',k:'closeall'},{t:'Panic (all notes off)',k:'panic'}]},
-    {label:'Help',items:[{t:'About Rigorous',k:'about'},{t:'Where is the engine log?',k:'log'}]}];
+    {label:'Help',items:[{t:'Documentation',k:'docs'},{t:'GitHub repository',k:'repo'},{sep:1},{t:'View engine log...',k:'log'},{sep:1},{t:'About Rigorous',k:'about'}]}];
   function runCmd(k){
     if(k==='new')newProject();else if(k==='open')openProject();else if(k==='save')doSave(false);else if(k==='saveas')doSave(true);
     else if(k==='exit')window.close();else if(k==='autolayout')autoLayout();else if(k==='zoomfit'){if(window.phFitAll)window.phFitAll()}
     else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='prefs')openPrefs();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
     else if(k==='panic'){api.call('engine.panic').then(function(){say('All notes off sent to every plugin')}).catch(function(e){say(e.message)})}
-    else if(k==='about')aboutDlg();else if(k==='log')host.logPath().then(function(p){dialog('Engine log',560,'<p style="margin-top:0">The engine writes its log here (useful when reporting a problem):</p><p class="mono" style="word-break:break-all">'+escapeHtml(p)+'</p>',[{label:'Close'}])});
+    else if(k==='about')aboutDlg();else if(k==='log')openLog();else if(k==='docs')host.openExternal('docs');else if(k==='repo')host.openExternal('repo');
+  }
+  // ---------- engine log window ----------
+  // Colours each line of the engine log: [main] / [window] tags, errors, warnings, and and numbers and quoted text.
+  function highlightLog(text){
+    return text.split('\n').map(function(line){
+      var h=escapeHtml(line),cls='';
+      if(/crash|error|fail|exception|fatal|exited with code [1-9-]|signal/i.test(line))cls='lg-err';
+      else if(/warn|skipp|timeout|timed out|not found|unavailable/i.test(line))cls='lg-warn';
+      h=h.replace(/^\[(main|window)\]/,'<span class="lg-tag">[$1]</span>').replace(/(?<![&#\w.])(\d+(?:\.\d+)?)(?![\w;])/g,'<span class="lg-num">$1</span>').replace(/(&quot;[^&]*?&quot;)/g,'<span class="lg-str">$1</span>');
+      return cls?'<span class="'+cls+'">'+h+'</span>':h;
+    }).join('\n');
+  }
+  function openLog(){
+    host.readLog().then(function(r){
+      var note=r.error?'<p class="mute" style="font-size:12px">The log could not be read: '+escapeHtml(r.error)+'</p>':(r.truncated?'<p class="mute" style="font-size:12px">The log is long, so only the end of it is shown.</p>':'');
+      var d=dialog('Engine log',860,'<p style="margin-top:0">The engine writes this log each time Rigorous starts. It is useful when reporting a problem.</p>'+note+'<pre class="logview mono" tabindex="0">'+(r.text?highlightLog(r.text):'<span class="mute">(the log is empty)</span>')+'</pre><p class="mute mono" style="font-size:11.5px;word-break:break-all;margin-bottom:0">'+escapeHtml(r.path)+'</p>',[
+        {label:'Show in folder',id:'show',action:function(dd,x){host.showLog()}},
+        {label:'Copy',action:function(dd,x){try{navigator.clipboard.writeText(r.text);x.textContent='Copied'}catch(e){}}},
+        {label:'Close',primary:true,action:function(dd){dd.close()}}]);
+      var pre=d.body.querySelector('.logview');pre.scrollTop=pre.scrollHeight;
+    });
   }
   // ---------- preferences ----------
   var PREFS=[
@@ -1841,7 +1884,7 @@
     d.body.querySelectorAll('[data-pk]').forEach(function(i){i.addEventListener('change',function(){changed(i)})});
   }
   function aboutDlg(){
-    host.version().then(function(v){dialog('About Rigorous',520,'<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#181b21" stroke="#2b303a"/><path d="M12 18C34 18 30 46 52 46" fill="none" stroke="#f0a73a" stroke-width="4" stroke-linecap="round"/><path d="M12 46C34 46 30 18 52 18" fill="none" stroke="#43c6ac" stroke-width="4" stroke-linecap="round"/><g fill="#101216" stroke-width="3"><circle cx="12" cy="18" r="4.5" stroke="#f0a73a"/><circle cx="52" cy="46" r="4.5" stroke="#f0a73a"/><circle cx="12" cy="46" r="4.5" stroke="#43c6ac"/><circle cx="52" cy="18" r="4.5" stroke="#43c6ac"/></g></svg><h2 style="margin:0">Rigorous '+escapeHtml(v)+'</h2></div><p>A patch canvas for VST3 and CLAP plugins. Wire audio and MIDI between plugins and your audio interface, and save the whole setup as a file.</p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig.</p>',[{label:'Close',primary:true}])});
+    host.version().then(function(v){dialog('About Rigorous',520,'<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#181b21" stroke="#2b303a"/><path d="M12 18C34 18 30 46 52 46" fill="none" stroke="#f0a73a" stroke-width="4" stroke-linecap="round"/><path d="M12 46C34 46 30 18 52 18" fill="none" stroke="#43c6ac" stroke-width="4" stroke-linecap="round"/><g fill="#101216" stroke-width="3"><circle cx="12" cy="18" r="4.5" stroke="#f0a73a"/><circle cx="52" cy="46" r="4.5" stroke="#f0a73a"/><circle cx="12" cy="46" r="4.5" stroke="#43c6ac"/><circle cx="52" cy="18" r="4.5" stroke="#43c6ac"/></g></svg><h2 style="margin:0">Rigorous '+escapeHtml(v)+'</h2></div><p>A patch canvas for VST3, CLAP and (on Linux) LV2 plugins. Wire audio and MIDI between plugins and your audio interface, trigger things from MIDI controllers, and save the whole setup as a file.</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="abDocs">Documentation</button><button class="btn" id="abRepo">GitHub repository</button></p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), the LV2 libraries (ISC), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig. Written with the help of Claude Code.</p>',[{label:'Close',primary:true}])});
   }
   (function(){
     var bar=$('menubar'),open=null,api2=[];
@@ -1973,7 +2016,7 @@
     if(crash&&crash.where==='load'&&crash.path)quarantine[crash.path]=1;
     if(!p||!p.restarting){
       busy(false);project.loading=false;recovering=false;
-      crashDialog('The audio engine keeps stopping','<p style="margin:0">The audio engine has stopped several times in a minute, so Rigorous has stopped restarting it. Save your work if you can, then restart Rigorous. Your project was backed up automatically, and Rigorous offers to recover it when it starts again.</p><p class="mute" style="font-size:12px">Details: Help &gt; Where is the engine log?</p>');
+      crashDialog('The audio engine keeps stopping','<p style="margin:0">The audio engine has stopped several times in a minute, so Rigorous has stopped restarting it. Save your work if you can, then restart Rigorous. Your project was backed up automatically, and Rigorous offers to recover it when it starts again.</p><p class="mute" style="font-size:12px">Details: Help &gt; View engine log</p>');
       say('The audio engine keeps stopping: restart Rigorous');return;
     }
     var who=culprit?'"'+dispName(culprit)+'"':(crash&&crash.where==='load'?'a plugin that was loading':'a plugin');
@@ -1981,7 +2024,7 @@
     if(project.loading){
       // a project is being opened: the plugin that was loading becomes a placeholder (its call failed) and the rest carry on in the new engine
       onceRestarted(function(){return reinitEngine(wasRunning).then(function(){
-        if(crash&&crash.path)crashDialog('A plugin crashed while loading','<p style="margin:0"><b>'+escapeHtml(crash.path.split(/[\/]/).pop())+'</b> crashed the audio engine while it was loading. Rigorous restarted the engine and left that plugin out (it stays on the canvas as an unavailable plugin, with its wires and settings).</p><p class="mute" style="font-size:12px;margin-bottom:0">Details: Help &gt; Where is the engine log?</p>');
+        if(crash&&crash.path)crashDialog('A plugin crashed while loading','<p style="margin:0"><b>'+escapeHtml(crash.path.split(/[\/]/).pop())+'</b> crashed the audio engine while it was loading. Rigorous restarted the engine and left that plugin out (it stays on the canvas as an unavailable plugin, with its wires and settings).</p><p class="mute" style="font-size:12px;margin-bottom:0">Details: Help &gt; View engine log</p>');
       })});return;
     }
     if(recovering)return;
@@ -1997,7 +2040,7 @@
         recovering=false;busy(false);
         setTimeout(function(){project.dirty=true;updateTitle();editSeq++},500);
         var msg=culprit?'<p style="margin:0"><b>'+escapeHtml(dispName(culprit))+'</b> crashed the audio engine. Rigorous restarted the engine and restored your project, with that plugin switched off (it is still on the canvas with its wires, shown as unavailable).</p>':'<p style="margin:0">A plugin crashed the audio engine, and Rigorous could not tell which one. It restarted the engine and restored your project.</p>';
-        crashDialog('A plugin crashed',msg+'<p class="mute" style="font-size:12px;margin-bottom:0">Changes made inside plugin windows in the last half minute may be lost. Save the project to keep the recovered version. Details: Help &gt; Where is the engine log?</p>');
+        crashDialog('A plugin crashed',msg+'<p class="mute" style="font-size:12px;margin-bottom:0">Changes made inside plugin windows in the last half minute may be lost. Save the project to keep the recovered version. Details: Help &gt; View engine log</p>');
         say(culprit?dispName(culprit)+' crashed and was switched off; the project was restored':'The project was restored after the audio engine stopped');
       }).catch(function(e){recovering=false;busy(false);say('Could not restore the project: '+e.message)});
     });

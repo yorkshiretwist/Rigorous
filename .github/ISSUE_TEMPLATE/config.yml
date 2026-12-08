@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/yorkshiretwist/Rigorous/security/advisories/new
     about: Please report security problems privately, not as a public issue.
   - name: User guide
-    url: https://github.com/yorkshiretwist/Rigorous/blob/main/docs/user-guide.md
+    url: https://yorkshiretwist.github.io/Rigorous/guide/getting-started.html
     about: The user guide and its troubleshooting section may already answer your question.

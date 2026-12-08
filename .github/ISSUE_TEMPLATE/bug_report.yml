@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Please check the [user guide](https://github.com/yorkshiretwist/Rigorous/blob/main/docs/user-guide.md) (especially Troubleshooting) first.
+        Thanks for reporting! Please check the [user guide](https://yorkshiretwist.github.io/Rigorous/guide/getting-started.html) (especially Troubleshooting) first.
         **For a security problem, do not use this form**: see the security policy.
   - type: textarea
     id: what
@@ -51,4 +51,4 @@ body:
     id: files
     attributes:
       label: Project file, engine log or screenshots
-      description: Attach the `.rigo` file if it may matter, and the engine log (Help > Where is the engine log?).
+      description: Attach the `.rigo` file if it may matter, and the engine log (Help > View engine log).

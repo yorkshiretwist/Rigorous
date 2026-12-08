@@ -14,3 +14,6 @@ Engine/build/
 
 # Scratch mockups
 mockups/
+
+# Built documentation site
+docs/_site/
