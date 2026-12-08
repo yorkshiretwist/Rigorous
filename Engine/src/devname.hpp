@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace devname {
+namespace devnames {
 
 #ifdef _WIN32
 constexpr bool kWinMm = true;
@@ -113,4 +113,4 @@ inline int audioResolve(const std::string& stored, const std::vector<std::string
   return found;
 }
 
-}  // namespace devname
+}  // namespace devnames

@@ -2,7 +2,7 @@
 // Windows, Linux and macOS rules are all checked on whichever machine runs it.
 #include "devname.hpp"
 #include <cstdio>
-using namespace devname;
+using namespace devnames;
 
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); failures++; } } while (0)

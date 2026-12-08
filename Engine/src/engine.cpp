@@ -249,7 +249,7 @@ json Engine::audioStart(const json& cfg, std::string& err) {
     std::vector<unsigned> ids = rt_->getDeviceIds();
     std::vector<std::string> names;
     for (unsigned d : ids) names.push_back(rt_->getDeviceInfo(d).name);
-    int k = devname::audioResolve(dev, names);
+    int k = devnames::audioResolve(dev, names);
     if (k >= 0) id = ids[(size_t)k];
   }
   RtAudio::DeviceInfo info = rt_->getDeviceInfo(id);
@@ -303,7 +303,7 @@ json Engine::midiInputs() {
   json out = json::array();
   try {
     RtMidiIn m(RtMidi::UNSPECIFIED, "Rigorous");
-    std::vector<std::string> raw = midiPortNames(m), canon = devname::midiCanonicalList(raw);
+    std::vector<std::string> raw = midiPortNames(m), canon = devnames::midiCanonicalList(raw);
     for (size_t i = 0; i < raw.size(); i++) out.push_back({{"name", canon[i]}, {"raw", raw[i]}});
   } catch (...) {}
   return out;
@@ -315,9 +315,9 @@ std::vector<std::string> Engine::midiResolve(const std::vector<std::string>& nam
     if (output) { RtMidiOut m(RtMidi::UNSPECIFIED, "Rigorous"); raw = midiPortNames(m); }
     else { RtMidiIn m(RtMidi::UNSPECIFIED, "Rigorous"); raw = midiPortNames(m); }
   } catch (...) {}
-  std::vector<std::string> canon = devname::midiCanonicalList(raw), out;
+  std::vector<std::string> canon = devnames::midiCanonicalList(raw), out;
   for (auto& n : names) {
-    int i = devname::midiResolve(n, raw, canon);
+    int i = devnames::midiResolve(n, raw, canon);
     out.push_back(i >= 0 ? canon[(size_t)i] : n);  // an unplugged device keeps its name
   }
   return out;
@@ -347,7 +347,7 @@ void Engine::midiSetInputs(const std::vector<std::string>& wanted) {
     try {
       auto in = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "Rigorous");
       int port = -1;
-      { std::vector<std::string> raw = midiPortNames(*in); port = devname::midiResolve(name, raw, devname::midiCanonicalList(raw)); }
+      { std::vector<std::string> raw = midiPortNames(*in); port = devnames::midiResolve(name, raw, devnames::midiCanonicalList(raw)); }
       if (port < 0) { LOGF("MIDI input not found: %s", name.c_str()); continue; }
       auto d = std::make_unique<MidiDev>();
       d->eng = this; d->name = name; d->ring = std::make_unique<MidiRing>();
@@ -410,7 +410,7 @@ json Engine::midiOutputs() {
   json out = json::array();
   try {
     RtMidiOut m(RtMidi::UNSPECIFIED, "Rigorous");
-    std::vector<std::string> raw = midiPortNames(m), canon = devname::midiCanonicalList(raw);
+    std::vector<std::string> raw = midiPortNames(m), canon = devnames::midiCanonicalList(raw);
     for (size_t i = 0; i < raw.size(); i++) out.push_back({{"name", canon[i]}, {"raw", raw[i]}});
   } catch (...) {}
   return out;
@@ -435,7 +435,7 @@ void Engine::midiSetOutputs(const std::vector<std::string>& wanted) {
     try {
       auto out = std::make_unique<RtMidiOut>(RtMidi::UNSPECIFIED, "Rigorous");
       int port = -1;
-      { std::vector<std::string> raw = midiPortNames(*out); port = devname::midiResolve(name, raw, devname::midiCanonicalList(raw)); }
+      { std::vector<std::string> raw = midiPortNames(*out); port = devnames::midiResolve(name, raw, devnames::midiCanonicalList(raw)); }
       if (port < 0) { LOGF("MIDI output not found: %s", name.c_str()); continue; }
       out->openPort((unsigned)port, "out");
       auto d = std::make_unique<MidiOutDev>();
