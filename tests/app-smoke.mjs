@@ -5,7 +5,10 @@ import { writeFileSync } from 'node:fs';
 
 const [exe, shot] = process.argv.slice(2);
 const port = 9444;
-const app = spawn(exe, ['--remote-debugging-port=' + port, '--no-sandbox'], { stdio: 'inherit' });
+// Its own process group on Linux/macOS, so stopping it also stops the engine and Electron's helper processes: a helper left
+// running keeps the CI step's output pipe open and the step never finishes.
+const app = spawn(exe, ['--remote-debugging-port=' + port, '--no-sandbox'], { stdio: 'inherit', detached: process.platform !== 'win32' });
+const stopApp = () => { try { if (process.platform === 'win32') app.kill(); else process.kill(-app.pid, 'SIGKILL'); } catch { /* already gone */ } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let page;
@@ -13,7 +16,7 @@ for (let i = 0; i < 60 && !page; i++) {
   await wait(1000);
   try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch { /* not up yet */ }
 }
-if (!page) { console.error('FAIL: the app window never appeared'); app.kill(); process.exit(1); }
+if (!page) { console.error('FAIL: the app window never appeared'); stopApp(); process.exit(1); }
 
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
@@ -35,7 +38,7 @@ for (let i = 0; i < 20 && !info; i++) {
     else if (i === 19) info = cand;
   } else if (i === 19) {
     console.error('FAIL: page evaluation gave no value:', JSON.stringify(r.result ?? r));
-    ws.close(); app.kill(); process.exit(1);
+    ws.close(); stopApp(); process.exit(1);
   }
 }
 console.log(info);
@@ -44,7 +47,7 @@ if (shot) {
   writeFileSync(shot, Buffer.from(s.result.data, 'base64'));
 }
 ws.close();
-app.kill();
+stopApp();
 const ok = info.menus === 4 && !/Starting/.test(info.say);
 console.log(ok ? 'PASS: the window drew and the engine answered' : 'FAIL');
 process.exit(ok ? 0 : 1);

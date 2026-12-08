@@ -193,8 +193,9 @@ jobs:
 
       - name: App smoke test (Linux, under a virtual display)
         if: runner.os == 'Linux'
+        timeout-minutes: 5
         run: |
-          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2 libgbm1 || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb libgtk-3-0 libnss3 libasound2 libgbm1 || true
           APP=$(find App/dist/linux-unpacked -maxdepth 1 -type f -perm -u+x -iname 'rigorous*' | head -1)
           echo "App: $APP"
           xvfb-run -a node tests/app-smoke.mjs "$APP"
