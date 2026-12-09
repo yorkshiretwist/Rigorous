@@ -30,6 +30,15 @@ export async function connect(port, titleMatch) {
     writeFileSync(file, Buffer.from(s.result.data, 'base64'));
     console.log('saved', file);
   };
+  // The box (CSS pixels) of the last visible element matching `sel`.
+  const box = (sel) => ev(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(sel)})].filter(x=>x.getBoundingClientRect().width>0).pop();if(!e)throw new Error('no element '+${JSON.stringify(sel)});const r=e.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}})()`);
+  // Saves a PNG of an exact box {x, y, w, h} in CSS pixels.
+  const clip = async (file, b) => {
+    const x = Math.max(0, b.x), y = Math.max(0, b.y);
+    const s = await send('Page.captureScreenshot', { format: 'png', clip: { x, y, width: b.w - (x - b.x), height: b.h - (y - b.y), scale: 1 } });
+    writeFileSync(file, Buffer.from(s.result.data, 'base64'));
+    console.log('saved', file);
+  };
   // Clicks the first visible element whose own text is exactly `text`, inside `root`.
   const clickText = (text, root = 'body') => ev(`(()=>{const R=document.querySelector(${JSON.stringify(root)});const all=[...R.querySelectorAll('button,span,div,li,a,label,u,b')].filter(e=>e.getClientRects().length&&e.textContent.trim()===${JSON.stringify(text)});if(!all.length)throw new Error('no text '+${JSON.stringify(text)});const e=all[all.length-1];e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));e.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));e.click();return true})()`);
   const click = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw new Error('no element '+${JSON.stringify(sel)});e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));e.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));e.click();return true})()`);
@@ -51,5 +60,5 @@ export async function connect(port, titleMatch) {
     await ev(`document.querySelector('[${tag}]')?.removeAttribute('${tag}')`);
   };
   const key = (k) => send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k }).then(() => send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }));
-  return { send, ev, shot, click, clickText, key, mouse, mouseText, close: () => ws.close() };
+  return { send, ev, shot, box, clip, click, clickText, key, mouse, mouseText, close: () => ws.close() };
 }

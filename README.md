@@ -1,6 +1,6 @@
 # Rigorous
 
-Rigorous is a patch canvas for audio plugins, for **Windows**, **Linux** and **macOS**. Drop VST3, CLAP and (on Linux) LV2 plugins onto a canvas, draw wires for audio and MIDI between them and your audio interface, open each plugin's own window, and save the whole setup as a file.
+Rigorous is a plugin canvas for audio plugins, for **Windows**, **Linux** and **macOS**. Drop VST3, CLAP and (on Linux) LV2 plugins onto a canvas, draw wires for audio and MIDI between them and your audio interface, set MIDI triggers for almost anything, and save the whole setup as a file.
 
 It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
 

@@ -36,13 +36,14 @@ LV2 plugins are **folders** ending in `.lv2` (a *bundle*, which can hold several
 
 ## Browsing the list
 
-### Group by type, developer or folder
+### Group by type, developer or folder, or show recent plugins
 
-The three tabs at the top of the list change how plugins are grouped.
+The four tabs at the top of the list change how plugins are shown.
 
 - **Type**: *Instruments* (things that make sound from notes) and *Effects* (things that change sound).
 - **Developer**: the company or person who made them.
 - **Folder**: where the files are on disk.
+- **Recent**: the plugins you have added to the canvas, with the one you added last at the top. It's a quick way back to the plugins you are using at the moment. Adding a plugin again moves it back to the top, and the list is empty until you add your first plugin.
 
 ![The plugin list grouped by developer](../images/plugin-list-developer.png)
 

@@ -11,7 +11,7 @@ Thanks for trying Rigorous! This is an early release: it works, but expect rough
 
 ### What's in this version
 
-- A patch canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors (in windows of their own, so they can go on any monitor), auto layout and zoom. Drag a wire's end to move it to another port.
+- A plugin canvas for VST3 and CLAP plugins: drag plugins on, draw audio and MIDI wires, stereo and mono ports, wire properties and MIDI filters, MIDI and audio monitors (in windows of their own, so they can go on any monitor), auto layout and zoom. Drag a wire's end to move it to another port.
 - Duplicate a plugin from its properties panel (same settings, a numbered name and the same wires).
 - Crash recovery: if a plugin crashes the audio engine, Rigorous restarts it, restores the project with that plugin switched off, and says which plugin it was. A backup of the open project is kept for the next start.
 - Plugin scanning in a separate process, power, bypass, rename, a parameter list, saved plugin state, plugins that output MIDI, and plugins with many outputs.

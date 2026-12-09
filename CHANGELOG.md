@@ -24,4 +24,4 @@ All notable changes to Rigorous. Each release's full notes are on the [Releases]
 
 ## 0.0.1
 
-First test build (Windows, with Linux and macOS builds without plugin windows): VST3 and CLAP hosting, patch canvas, audio and MIDI wires, wire filters and monitors, MIDI learn, save and open.
+First test build (Windows, with Linux and macOS builds without plugin windows): VST3 and CLAP hosting, plugin canvas, audio and MIDI wires, wire filters and monitors, MIDI learn, save and open.
