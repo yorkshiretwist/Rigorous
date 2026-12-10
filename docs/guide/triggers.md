@@ -5,7 +5,7 @@ section: Controlling Rigorous
 summary: Control wires, plugins and Rigorous itself from knobs, buttons and foot pedals.
 ---
 
-A **trigger** is a MIDI message that you've told Rigorous to react to. Press a pedal, and a plugin switches off. Turn a knob, and a filter opens. Hit a pad, and a wire starts carrying sound.
+A **trigger** is a MIDI message that you've told Rigorous to react to. Press a pedal, and a plugin switches off. Turn a knob, and a synth filter cutoff sweeps. Play a specific note, and a wire starts carrying sound.
 
 You can set triggers for:
 

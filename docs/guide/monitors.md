@@ -17,9 +17,7 @@ Monitors open in **windows of their own**, not as panels inside Rigorous. That m
 
 Lists every MIDI event that passes along the wire (after the wire's filters), with its **time**, **event type**, **channel** and **data**.
 
-![A MIDI monitor listing notes and controller changes on a wire](../images/canvas2.png)
-
-*The MIDI monitor (left) lists notes and controller changes; the Performance window sits beside it.*
+![A MIDI monitor listing the notes that pass along a wire](../images/monitor-midi.png)
 
 - **Pause** freezes the list so you can read it. **Clear** empties it.
 - A quick test of your keyboard: open a monitor on its node, play a key, and check the event appears.
@@ -46,6 +44,8 @@ Choose **View > Performance...** to see how hard Rigorous is working. It opens a
 - **Process / CPU / Memory:** the processor and memory use of Rigorous as a whole, the interface (broken down by part), and the **audio engine** (which includes your plugins). CPU is a percentage of *one core*, so 100% is one core fully busy.
 - **Audio processing load:** the share of real time the audio engine spends working. **Near 100% means crackles and dropouts.**
 - **Per-plugin processing time:** which plugins use the most processing time. Plugins run inside the audio engine, so their *memory* can't be separated from the engine's, and time a plugin spends drawing its own window isn't counted.
+
+![The Performance window with Show threads turned on](../images/performance-threads.png)
 
 - **Show threads** (the switch at the bottom of the window, off until you turn it on): the CPU of each thread inside the audio engine, busiest first. The **audio callback** is the thread that makes the sound. A thread named after a plugin's file (for example `SomeSynth.vst3`) was started by that plugin for work of its own. That work counts towards the audio engine's CPU, but not towards the plugin's processing time above, so this is where to look when the engine uses much more than its plugins add up to.
 
