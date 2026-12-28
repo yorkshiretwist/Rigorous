@@ -1,6 +1,7 @@
 // The audio engine: devices, the processing graph, MIDI input, wire monitors.
 #pragma once
 #include "plugin.hpp"
+#include "health.hpp"
 #include <RtAudio.h>
 #include <RtMidi.h>
 #include <atomic>
@@ -57,6 +58,8 @@ struct NodeRT {
   std::vector<std::vector<float>> in, out;
   std::vector<float*> inPtr, outPtr;
   MidiBuf midiIn, midiOut;
+  HeldMidi held;                      // MidiIn: what the device has left pressed (audio thread)
+  std::atomic<bool> release{false};   // MidiIn: let go of all of it in the next block
   MidiRing inject;  // MIDI sent straight to this node (tests, panic buttons)
   // Counts of MIDI messages that arrived at / left this node (audio thread adds, main thread compares) for the activity flash.
   std::atomic<uint32_t> actIn{0}, actOut{0};
@@ -102,7 +105,8 @@ class Engine {
   // devices (main thread)
   json audioDevices();
   json audioStart(const json& cfg, std::string& err);
-  void audioStop();
+  void audioStop();  // also stops waiting for a lost device
+  void setAutoReconnect(bool on) { autoReconnect_ = on; }  // open lost audio and MIDI devices again when they come back
   json audioStatus();
   json perf(bool threads = false);  // this process's CPU and memory, the audio callback's load, and each plugin's share (and, if asked, each thread's)
   json midiInputs();  // [{name: canonical name, raw: the system's name}]
@@ -139,15 +143,32 @@ class Engine {
     return v;
   }
   struct Binding { std::string device; int ch; std::string type; int num; };
-  struct MidiDev { Engine* eng = nullptr; std::string name; std::unique_ptr<RtMidiIn> in; std::unique_ptr<MidiRing> ring; int nodeId = 0; };
+  // `in` (or `out`) is null while the device is not there. The node, its wires and its monitor stay, so the device carries on when it is back.
+  struct MidiDev { Engine* eng = nullptr; std::string name, raw; std::unique_ptr<RtMidiIn> in; std::unique_ptr<MidiRing> ring; int nodeId = 0; };
   // A MIDI output device: the audio thread only queues messages; this thread hands them to the system.
   struct MidiOutDev {
-    std::string name; std::unique_ptr<RtMidiOut> out; std::unique_ptr<MidiRing> ring; int nodeId = 0;
+    std::string name, raw; std::unique_ptr<RtMidiOut> out; std::unique_ptr<MidiRing> ring; int nodeId = 0;
+    std::mutex mx;  // guards `out`
     std::thread th; std::atomic<bool> stop{false};
   };
 
   void process(float* in, float* out, unsigned frames);
   static int rtCallback(void* out, void* in, unsigned frames, double, RtAudioStreamStatus, void* user);
+  void audioBlock(float* in, float* out, unsigned frames, bool dropout);  // process() plus the checks on it
+  void checkOutput(float* out, unsigned frames, BlockReport& r);
+  json openAudio(const json& cfg, bool strict, std::string& err);  // strict: only the named device will do
+  void closeAudio(bool dead = false);  // dead: the stream no longer responds, so do not wait for it
+  void onRtError(RtAudioErrorType type, const std::string& msg);  // any thread
+  std::string rtError();
+  bool openMidi(MidiDev& d, const std::vector<std::string>& raw);
+  bool openMidi(MidiOutDev& d, const std::vector<std::string>& raw);
+  // watch.cpp (main thread, called often)
+  void watch(std::vector<json>& ev);
+  void watchAudio(uint64_t now, std::vector<json>& ev);
+  void watchMidi(uint64_t now, std::vector<json>& ev);
+  void reportGlitches(uint64_t now, std::vector<json>& ev);
+  void audioLost(const std::string& why, std::vector<json>& ev);
+  void tryReopen(uint64_t now, std::vector<json>& ev);
   static void midiCallback(double, std::vector<unsigned char>* msg, void* user);
   void onMidi(const std::string& device, MidiRing* ring, const std::vector<unsigned char>& msg);
   void publish(Graph* g);
@@ -193,4 +214,34 @@ class Engine {
   std::atomic<bool> panic_{false};
   std::mutex evMx_;
   std::vector<json> midiOut_;
+
+  // ---------- noticing trouble and recovering (watch.cpp) ----------
+  std::atomic<bool> autoReconnect_{true};
+  bool busy_ = false;           // audio is being opened or closed: a timer that fires meanwhile must not look at it
+  // written by the audio thread
+  ReportRing reports_;
+  uint64_t lastBlock_ = 0;      // when the last block started
+  uint32_t warmUp_ = 0;         // blocks still to ignore after a start
+  long lastFaults_ = 0;
+  int slowNode_ = 0; uint64_t slowNs_ = 0;
+  std::atomic<bool> inBlock_{false};
+  std::atomic<uint64_t> frames_{0};
+  std::atomic<int> rtPriority_{-1};  // the audio thread's realtime priority; 0: not realtime; -1: not known
+  // errors from RtAudio (any thread)
+  std::mutex rtErrMx_;
+  std::string rtErrLast_;
+  uint64_t rtErrAt_ = 0; uint32_t rtErrRepeats_ = 0;
+  std::atomic<bool> deviceGone_{false};
+  // main thread
+  json audioCfg_;               // what the running stream was started with
+  uint32_t seenBlocks_ = 0; uint64_t watchAt_ = 0, stallNs_ = 0, paceAt_ = 0, paceFrames_ = 0, portsAt_ = 0;
+  bool stuckLogged_ = false, prioLogged_ = false;
+  bool waiting_ = false;        // the device was lost and is being waited for
+  uint64_t lostAt_ = 0, nextTry_ = 0, seenAt_ = 0; int wantOut_ = 0, wantIn_ = 0; std::string lastTryErr_;
+  struct GlitchSum { uint32_t slow = 0, late = 0, driver = 0, clip = 0, invalid = 0, faults = 0; BlockReport worst; float gapMs = 0, peak = 0; int badNode = 0; } sum_;
+  uint64_t sumAt_ = 0, sumLast_ = 0;
+  uint32_t glitches_ = 0;       // blocks that dropped out since audio was started
+  std::unique_ptr<RtMidiIn> listIn_; std::unique_ptr<RtMidiOut> listOut_;
+  std::vector<std::string> listedIn_, listedOut_;
+  bool midiListed_ = false, midiOff_ = false; uint64_t midiAt_ = 0;
 };

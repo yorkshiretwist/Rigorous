@@ -48,6 +48,15 @@ Each device node has two buttons at the top right: **Power** switches the device
 
 Devices that are switched off or unplugged are **greyed out** with "Off" or "Not connected" on them, and **keep their wires**. A device you had switched on opens again by itself when you plug it back in (this can be turned off in [Preferences](preferences.md)).
 
+## When a device drops out
+
+A knocked cable can make a USB interface vanish for a second and come back. Rigorous notices, and recovers without any help:
+
+- **Audio** stops, the toolbar shows **Waiting for** the device, and audio starts again when it is back, usually within a second or two of its return. Rigorous never switches to a different device by itself.
+- **MIDI** devices open again as soon as they return. Keys and the sustain pedal that were held when the device vanished are let go, so no notes hang.
+
+To stop waiting, press **Power** on **Main out**. If a device drops out more than once, try another USB cable or port.
+
 > **Note:** The audio device you choose always has nodes on the canvas. A MIDI device shows a node only while it is ticked in the settings, or while it still has wires attached, so wires are never lost.
 
 ## Devices are saved with the project

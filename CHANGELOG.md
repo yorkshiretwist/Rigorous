@@ -2,6 +2,15 @@
 
 All notable changes to Rigorous. Each release's full notes are on the [Releases](https://github.com/yorkshiretwist/Rigorous/releases) page.
 
+## Unreleased
+
+- Audio and MIDI devices that drop out while Rigorous is running, even for less than a second, are opened again when they come back. Keys and pedals that were held are let go. The setting that did this for MIDI, when the window was focused, now covers both.
+- Audio is started again when the driver stops responding, or when a JACK or PipeWire server restarts or changes its buffer size.
+- Audio glitches, clipping and invalid audio are counted, shown in the window, and written to the engine log with the time, the length and the slowest plugin. Invalid audio is muted.
+- Every line of the engine log has the date and time. The logs of earlier runs are kept (for 14 days; **Preferences > Housekeeping**) instead of being overwritten.
+- Fixed (Windows): looking for ASIO devices, just after starting and each time the window was focused, could stop audio that was playing through WASAPI.
+- Fixed: stopping audio could hang when the JACK server had stopped responding.
+
 ## 0.1.0 - 2026-12-08
 
 - User guide website (GitHub Pages, rebuilt on every push to main), with a getting-started page, a glossary and screenshots. **Help > Documentation** and **Help > GitHub repository** open it and the repo.

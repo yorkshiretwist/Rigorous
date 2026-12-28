@@ -4,6 +4,11 @@
 #include <jack/jack.h>
 #include <dlfcn.h>
 #include <initializer_list>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <vector>
+#include "jack_watch.hpp"
 
 namespace {
 void* jackLibrary() {
@@ -19,7 +24,35 @@ F symbol(const char* name) {
   void* h = jackLibrary();
   return h ? reinterpret_cast<F>(dlsym(h, name)) : nullptr;
 }
+
+// The ports the open stream was connected to (see jack_watch.hpp). The lock is never taken by the audio thread.
+struct Peer { std::string name; uint64_t uuid; };
+std::mutex g_peerMx;
+jack_client_t* g_peerClient = nullptr;
+std::vector<Peer> g_peers;
+
+// 0 when this JACK does not have port ids. PipeWire gives a port that comes back a new one.
+uint64_t portUuid(const jack_port_t* p) {
+  static auto fn = symbol<uint64_t (*)(const jack_port_t*)>("jack_port_uuid");
+  return fn && p ? fn(p) : 0;
+}
+void addPeer(jack_client_t* c, const char* name) {
+  jack_port_t* p = jack_port_by_name(c, name);
+  std::lock_guard<std::mutex> l(g_peerMx);
+  if (g_peerClient != c) { g_peerClient = c; g_peers.clear(); }
+  g_peers.push_back({name, portUuid(p)});
+}
 }  // namespace
+
+bool jackwatch::portLost(std::string& port) {
+  std::lock_guard<std::mutex> l(g_peerMx);
+  for (auto& e : g_peers) {
+    jack_port_t* p = jack_port_by_name(g_peerClient, e.name.c_str());
+    uint64_t id = portUuid(p);
+    if (!p || (id && e.uuid && id != e.uuid)) { port = e.name; return true; }
+  }
+  return false;
+}
 
 #define JACK_FN(name) static auto fn = symbol<decltype(&name)>(#name)
 
@@ -36,9 +69,18 @@ jack_client_t* jack_client_open(const char* name, jack_options_t options, jack_s
   }
   return fn(name, options, status);
 }
-int jack_client_close(jack_client_t* c) { JACK_FN(jack_client_close); return fn ? fn(c) : -1; }
+int jack_client_close(jack_client_t* c) {
+  JACK_FN(jack_client_close);
+  { std::lock_guard<std::mutex> l(g_peerMx); if (g_peerClient == c) { g_peerClient = nullptr; g_peers.clear(); } }
+  return fn ? fn(c) : -1;
+}
 
-int jack_connect(jack_client_t* c, const char* from, const char* to) { JACK_FN(jack_connect); return fn ? fn(c, from, to) : -1; }
+int jack_connect(jack_client_t* c, const char* from, const char* to) {
+  JACK_FN(jack_connect);
+  int r = fn ? fn(c, from, to) : -1;
+  if (r == 0) { addPeer(c, from); addPeer(c, to); }
+  return r;
+}
 jack_nframes_t jack_get_buffer_size(jack_client_t* c) { JACK_FN(jack_get_buffer_size); return fn ? fn(c) : 0; }
 jack_nframes_t jack_get_sample_rate(jack_client_t* c) { JACK_FN(jack_get_sample_rate); return fn ? fn(c) : 0; }
 

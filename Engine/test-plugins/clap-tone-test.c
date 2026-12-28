@@ -1,14 +1,22 @@
 // A CLAP plugin for the engine tests that makes a steady 440 Hz sine wave (amplitude 0.5) on a stereo output, with no input and no
 // parameters. It needs no MIDI and no other plugin, so a test can have a known signal to send down a wire.
+// For the glitch test it can misbehave, as told by environment variables: TONE_SLEEP_MS=<n> holds up every 20th block for that long,
+// TONE_LEVEL=<x> sets the amplitude, TONE_NAN=1 makes every 20th block "not a number".
 #include <clap/clap.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 typedef struct {
   clap_plugin_t plugin;
-  double rate, phase;
+  double rate, phase, level;
+  int sleep_ms, nan, block;
 } tone_t;
 
 static const char* const features[] = {CLAP_PLUGIN_FEATURE_INSTRUMENT, NULL};
@@ -45,9 +53,17 @@ static clap_process_status plugin_process(const clap_plugin_t* p, const clap_pro
   tone_t* t = (tone_t*)p->plugin_data;
   if (process->audio_outputs_count < 1) return CLAP_PROCESS_CONTINUE;
   const clap_audio_buffer_t* out = &process->audio_outputs[0];
+  int odd = ++t->block % 20 == 0;
+  if (odd && t->sleep_ms > 0) {
+#ifdef _WIN32
+    Sleep((DWORD)t->sleep_ms);
+#else
+    usleep((useconds_t)t->sleep_ms * 1000);
+#endif
+  }
   double step = 2.0 * 3.14159265358979323846 * 440.0 / t->rate;
   for (uint32_t i = 0; i < process->frames_count; i++) {
-    float v = (float)(0.5 * sin(t->phase));
+    float v = odd && t->nan ? NAN : (float)(t->level * sin(t->phase));
     t->phase += step;
     if (t->phase > 2.0 * 3.14159265358979323846) t->phase -= 2.0 * 3.14159265358979323846;
     for (uint32_t c = 0; c < out->channel_count; c++) out->data32[c][i] = v;
@@ -66,6 +82,9 @@ static const clap_plugin_t* create_plugin(const clap_host_t* host, const char* i
   if (strcmp(id, descriptor.id)) return NULL;
   tone_t* t = (tone_t*)calloc(1, sizeof *t);
   t->rate = 48000;
+  const char* e = getenv("TONE_LEVEL"); t->level = e ? atof(e) : 0.5;
+  e = getenv("TONE_SLEEP_MS"); t->sleep_ms = e ? atoi(e) : 0;
+  t->nan = getenv("TONE_NAN") != NULL;
   t->plugin.desc = &descriptor;
   t->plugin.plugin_data = t;
   t->plugin.init = plugin_init;

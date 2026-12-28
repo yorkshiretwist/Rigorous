@@ -9,8 +9,10 @@ export function defaultEngine() {
   return ['Engine/build/Release/rigorous-engine' + ext, 'Engine/build/rigorous-engine' + ext].find((p) => existsSync(p)) || 'Engine/build/Release/rigorous-engine' + ext;
 }
 
-export function startEngine(exe) {
-  const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+// env: extra environment variables. log: called with each line the engine writes to its log (otherwise the log is shown).
+export function startEngine(exe, { env = {}, log = null } = {}) {
+  const child = spawn(exe, [], { stdio: ['pipe', 'pipe', log ? 'pipe' : 'inherit'], windowsHide: true, env: { ...process.env, ...env } });
+  if (log) readline.createInterface({ input: child.stderr }).on('line', log);
   const pending = new Map();
   const listeners = [];
   let nextId = 1;

@@ -434,6 +434,7 @@ static json handle(const std::string& m, const json& p) {
   if (m == "audio.devices") return g_engine->audioDevices();
   if (m == "audio.start") { std::string err; json r = g_engine->audioStart(p, err); if (!err.empty()) throw std::runtime_error(err); return r; }
   if (m == "audio.stop") { g_engine->audioStop(); return g_engine->audioStatus(); }
+  if (m == "engine.setOptions") { if (p.contains("autoReconnect")) g_engine->setAutoReconnect(p["autoReconnect"].get<bool>()); return true; }
   if (m == "audio.status") return g_engine->audioStatus();
   if (m == "perf.get") return g_engine->perf(p.value("threads", false));
   if (m == "midi.inputs") return g_engine->midiInputs();

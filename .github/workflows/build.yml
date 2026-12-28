@@ -187,6 +187,12 @@ jobs:
           cat jackd.log
           node tests/engine-jack.mjs App/engine/rigorous-engine "$PWD/midi-test-plugins"
 
+      - name: Reconnect test (a pretend audio and MIDI interface that is unplugged and plugged in again)
+        if: runner.os == 'Linux'
+        run: |
+          cmake --build Engine/build --config Release --target fake-devices test-clap-tone
+          node tests/engine-reconnect.mjs App/engine/rigorous-engine "$PWD/Engine/build/fake-devices" "$(find Engine/build -maxdepth 2 -name RigorousToneTest.clap | head -1)"
+
       - name: Package the app
         working-directory: App
         run: npm run ${{ matrix.dist }}
