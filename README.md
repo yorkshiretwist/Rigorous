@@ -4,7 +4,7 @@ Rigorous is a plugin canvas for audio plugins, for **Windows**, **Linux** and **
 
 It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
 
-> **Version 0.1.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
+> **Version 0.2.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
 
 ![Rigorous: a MIDI keyboard wired to two plugins, a plugin chain wired to Main out, a MIDI wire selected with its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
 
@@ -26,6 +26,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Performance window** (View > Performance): CPU and memory use of Rigorous, the audio processing load, and the processing time of each plugin.
 - **Double-click a `.rigo` file** to open it in Rigorous (a second launch hands the file to the running copy).
 - **Scans safely.** Every plugin file is checked in a separate process, so a faulty plugin cannot crash the app.
+- **Reconnects devices.** If an audio or MIDI device is disconnected for a moment, Rigorous tries to reconnect it when it comes back.
 - **Recovers from plugin crashes.** If a plugin crashes while you play, Rigorous restarts the audio engine, reopens your project with that plugin switched off, and tells you which one it was. A backup of the open project is kept in case Rigorous itself ends badly.
 
 ![Rigorous with a MIDI monitor on a wire and the Performance window open, with the side panels hidden](docs/images/canvas2.png)
@@ -82,11 +83,11 @@ LV2 plugins are folders ending in `.lv2`. If yours live somewhere else, add that
 
 The macOS column shows what the code is written to do, not what has been seen working: treat every macOS entry as unconfirmed until someone with a Mac reports back.
 
-Not in 0.1.0 on any system: VST2 and AU plugins, and LV2 on Windows and macOS; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
+Not in 0.2.0 on any system: VST2 and AU plugins, and LV2 on Windows and macOS; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
 
 ## Having trouble?
 
-Open an issue on this repo with your system, the plugin's name and format, and what you did. The engine writes a log (Help > View engine log); attach it if you can.
+Open an issue on this repo with your system, the plugin's name and format, and what you did. The engine writes a log (Help > View engine log); attach it if you can. Logs from earlier runs are kept for 14 days, in a **logs** folder next to it.
 
 ## For developers
 

@@ -5,6 +5,30 @@ on a commit that is on `main` (see [CONTRIBUTING.md](CONTRIBUTING.md#making-a-re
 file or anything else on `main` never builds one. The section whose heading is `## <version>`
 (for example `## 0.1.0 - 2026-12-08`) becomes the release notes for the tag `v<version>`.
 
+## 0.2.0 - 2026-12-29
+
+### What's new
+
+- **Reconnecting devices**: Rigorous will try to reconnect audio and MIDI devices that are temporarily disconnected. You can turn this off in Preferences.
+- **Glitches and clipping** are shown in the toolbar and written to the engine log.
+- **Engine logs are kept**: every line has the date and time, and logs from earlier runs are kept for 14 days. Change this in Preferences, under Housekeeping.
+- **Fixed (Windows)**: audio playing through WASAPI could stop just after starting, or when the window was focused, on computers with ASIO drivers.
+- **Fixed**: stopping audio could hang when the JACK server had stopped responding.
+
+Projects saved in 0.1.0 open as before. This is still an early release, and the macOS build is still **untested** and has no plugin windows.
+
+### Downloading and installing
+
+- **Windows**: download `Rigorous-0.2.0-windows-portable.exe` and double-click it. The exe is not code signed, so SmartScreen warns: choose **More info**, then **Run anyway**.
+- **Linux (64-bit)**: download `Rigorous-0.2.0-linux-x64.AppImage`, make it executable (`chmod +x Rigorous-*.AppImage`) and run it. If it won't start, try `./Rigorous-*.AppImage --appimage-extract-and-run`.
+- **macOS** (untested): download `Rigorous-0.2.0-macos-arm64.zip` (Apple silicon) or `Rigorous-0.2.0-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
+
+The checksums of every file are listed below and in `SHA256SUMS.txt`. You can also check a download was built by this repository's workflow with `gh attestation verify <file> --repo yorkshiretwist/Rigorous`.
+
+### Having trouble?
+
+Open an issue on this repo with your OS, the plugin's name and format (VST3 or CLAP), what you did, and the engine log if you can (Help > View engine log).
+
 ## 0.1.0 - 2026-12-08
 
 Thanks for trying Rigorous! This is an early release: it works, but expect rough edges. Grab the file for your operating system below.
