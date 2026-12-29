@@ -510,3 +510,5 @@ svg.wires path.ghost{opacity:.3}
 .logview .lg-str{color:var(--ok)}
 .logview .lg-warn{color:var(--audio)}
 .logview .lg-err{color:var(--bad)}
+.notice{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);max-width:min(720px,calc(100vw - 40px));z-index:900;padding:9px 16px;border-radius:8px;border:1px solid var(--audio);background:var(--panel);color:var(--fg);font-size:13.5px;box-shadow:0 8px 28px rgba(0,0,0,.45);pointer-events:none}
+.notice[hidden]{display:none}

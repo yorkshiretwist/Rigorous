@@ -147,13 +147,14 @@ else()
     set_source_files_properties(${rtaudio_SOURCE_DIR}/RtAudio.cpp PROPERTIES COMPILE_DEFINITIONS __UNIX_JACK__)
     target_include_directories(rtio PRIVATE ${JACK_INCLUDE_DIR})
     target_sources(rtio PRIVATE src/jack_dl.cpp)
+    target_compile_definitions(rtio PUBLIC RIGOROUS_HAS_JACK=1)  # not __UNIX_JACK__: RtMidi must not see that
   else()
     message(WARNING "The JACK headers (jack/jack.h) were not found, so the JACK driver is left out. Install libjack-jackd2-dev to include it.")
   endif()
 endif()
 
 set(HOSTING ${vst3sdk_SOURCE_DIR}/public.sdk/source)
-set(ENGINE_SOURCES src/main.cpp src/crash.cpp src/engine.cpp src/platform.cpp src/clap_host.cpp src/vst3_host.cpp ${HOSTING}/common/memorystream.cpp)
+set(ENGINE_SOURCES src/main.cpp src/crash.cpp src/engine.cpp src/watch.cpp src/platform.cpp src/clap_host.cpp src/vst3_host.cpp ${HOSTING}/common/memorystream.cpp)
 if(WIN32)
   list(APPEND ENGINE_SOURCES ${HOSTING}/vst/hosting/module_win32.cpp)
   # the SDK's Windows module loader predates char8_t
@@ -212,6 +213,13 @@ if(NOT APPLE)
     target_link_libraries(test-clap-tone PRIVATE m)
   endif()
   set_target_properties(test-clap-tone PROPERTIES PREFIX "" SUFFIX ".clap" OUTPUT_NAME "RigorousToneTest")
+
+  # A pretend USB interface (audio through JACK, and MIDI) that can be unplugged by a test: see tests/engine-reconnect.mjs.
+  if(UNIX AND JACK_INCLUDE_DIR)
+    add_library(fake-devices SHARED EXCLUDE_FROM_ALL test-plugins/fake-devices/fake_devices.c)
+    target_link_libraries(fake-devices PRIVATE ALSA::ALSA pthread m)
+    set_target_properties(fake-devices PROPERTIES PREFIX "" SUFFIX "" OUTPUT_NAME "libjack.so.0" LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-devices)
+  endif()
 
   # A small LV2 plugin bundle (gain, MIDI an octave up, and an X11 window) for the LV2 tests.
   if(RIGOROUS_LV2)

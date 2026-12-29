@@ -41,7 +41,7 @@ Choose **View > Preferences...** to change how Rigorous behaves and looks. Prefe
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Start audio when Rigorous starts | On | Opens your audio device on launch. |
-| Reconnect MIDI devices automatically when plugged back in | On | A device you'd switched on opens again by itself. It is checked when the window is focused. |
+| Reconnect audio and MIDI devices automatically when they come back | On | A device that is unplugged, or drops out for a moment, opens again by itself. See [When a device drops out](audio-and-midi.md#when-a-device-drops-out). |
 
 ## Appearance
 
@@ -56,6 +56,7 @@ These change how Rigorous looks.
 
 - **Rescan for plugins on startup** (off): checks your plugin folders every time Rigorous starts, so new plugins are there at once.
 - **Number of recent files kept** (10): how many projects are listed in **File > Recent files**.
+- **Keep old engine logs for** (14 days): how long the [engine log](troubleshooting.md#the-engine-log) of each earlier run is kept. Older ones are deleted when Rigorous starts. Choose **Do not keep them** to keep only the current one.
 
 ## Other ways to change the layout
 

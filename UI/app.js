@@ -18,7 +18,7 @@
   var scanData={plugins:[],failed:[]};
   var settings={};
   // preferences live in the app settings file, so they are the same for every project
-  var PREF_DEF={centerGuis:true,confirmDelete:true,confirmExit:true,reopenLast:false,autosaveMin:0,snapGrid:false,wireStyle:'curved',chipsHover:false,defaultZoom:100,rememberWinPos:true,autoStartAudio:true,autoReconnect:true,uiScale:100,theme:'dark',colourBlind:false,reduceMotion:false,rescanOnStart:false,recentCount:10};
+  var PREF_DEF={centerGuis:true,confirmDelete:true,confirmExit:true,reopenLast:false,autosaveMin:0,snapGrid:false,wireStyle:'curved',chipsHover:false,defaultZoom:100,rememberWinPos:true,autoStartAudio:true,autoReconnect:true,uiScale:100,theme:'dark',colourBlind:false,reduceMotion:false,rescanOnStart:false,recentCount:10,logDays:14};
   function pref(k){return settings[k]!==undefined?settings[k]:PREF_DEF[k]}
   var audioState={running:false,inputs:0,outputs:0};
   var engineInfo={platform:'windows',pluginWindows:true};
@@ -1449,13 +1449,62 @@
 
   // audio and MIDI settings
   function saveSettings(){return host.setSettings(settings)}
+  // The toolbar's audio status: green while all is well, amber for a while after a glitch or while a lost device is waited for.
+  var glitchAt=0,clipAt=0,glitchTimer=0,glitchSaid=0;
   function updateAudioPill(){
-    var p=$('audtxt'),dot=$('audpill').querySelector('.dot');
-    if(!audioState.running){p.textContent='Audio stopped';dot.style.background='var(--mute)';return}
-    p.textContent=String(audioState.api||'').toUpperCase()+' · '+audioState.device+' · '+(audioState.sampleRate/1000)+' kHz · '+audioState.bufferSize+' smp · '+(audioState.bufferSize/audioState.sampleRate*1000).toFixed(1)+' ms';
-    dot.style.background='var(--ok)';
+    if(!audioState.waiting&&$('notice').textContent.indexOf('Waiting for it')>-1)$('notice').hidden=true;
+    var p=$('audtxt'),pill=$('audpill'),dot=pill.querySelector('.dot'),now=Date.now(),n=audioState.glitches||0;
+    pill.title='Audio and MIDI settings';
+    if(!audioState.running){
+      if(audioState.waiting){p.textContent='Waiting for '+audioState.device+'...';dot.style.background='var(--audio)';return}
+      p.textContent='Audio stopped';dot.style.background='var(--mute)';return}
+    p.textContent=String(audioState.api||'').toUpperCase()+' · '+audioState.device+' · '+(audioState.sampleRate/1000)+' kHz · '+audioState.bufferSize+' smp · '+(audioState.bufferSize/audioState.sampleRate*1000).toFixed(1)+' ms'+(n?' · '+n+(n===1?' glitch':' glitches'):'')+(now-clipAt<5000?' · CLIPPING':'');
+    if(n)pill.title+=' ('+n+(n===1?' audio glitch':' audio glitches')+' since audio was started: see Help > View engine log)';
+    dot.style.background=now-Math.max(glitchAt,clipAt)<10000?'var(--audio)':'var(--ok)';
   }
   $('audpill').addEventListener('click',function(){openSettings()});
+  // A message at the bottom of the window about something that happened by itself. It takes no clicks and goes away after a while;
+  // one that is kept stays until the next message.
+  var noticeTimer=0;
+  function notice(m,keep){
+    var el=$('notice');clearTimeout(noticeTimer);
+    el.textContent=m;el.hidden=false;
+    if(!keep)noticeTimer=setTimeout(function(){el.hidden=true},8000);
+  }
+  function onGlitch(p){
+    var now=Date.now(),m='',ms=function(v){return v.toFixed(v<10?1:0)+' ms'};
+    audioState.glitches=p.total;
+    if(p.slow||p.late||p.driver||p.invalid)glitchAt=now;
+    if(p.clip)clipAt=now;
+    if(p.invalid)m=(p.bad||'A plugin')+' made invalid audio, which was muted';
+    else if(p.slow)m='Audio glitch: '+(p.slowest?p.slowest+' was the slowest plugin in a block that':'a block')+' took '+ms(p.worstMs)+' (the limit is '+ms(p.blockMs)+')';
+    else if(p.late)m='Audio glitch: the audio driver was held up for '+ms(p.gapMs);
+    else if(p.driver)m='Audio glitch: the audio driver reported a dropout';
+    else if(p.clip)m='Main out is too loud: it is clipping by '+p.clipDb.toFixed(1)+' dB';
+    if(m&&now-glitchSaid>10000){glitchSaid=now;notice(m)}
+    updateAudioPill();clearTimeout(glitchTimer);glitchTimer=setTimeout(updateAudioPill,10100);
+  }
+  // The engine opens a lost device again by itself (Engine/src/watch.cpp); the page only shows what happened.
+  function onAudioLost(p){
+    audioState=Object.assign({},audioState,{running:false,waiting:!!p.reconnecting,device:p.device});updateAudioPill();ensureIo();
+    if(p.reason)notice(p.device+' was disconnected'+(p.reconnecting?'. Waiting for it to come back...':'. Audio is stopped.'),!!p.reconnecting);
+  }
+  function onAudioBack(p){audioState=p.status;updateAudioPill();ensureIo();notice(p.status.device+' is back: audio started again')}
+  function onMidiDevices(p){
+    var was=function(n){return p.lost.indexOf(n)<0},add=function(open,enab){p.back.forEach(function(n){if(enab.indexOf(n)>-1&&open.indexOf(n)<0)open.push(n)});return open};
+    AVAIL_IN=p.inputs;AVAIL_OUT=p.outputs;
+    DEVS=add(DEVS.filter(was),ENAB_IN);DEVS_OUT=add(DEVS_OUT.filter(was),ENAB_OUT);
+    ensureIo();
+    var away=p.lost.filter(function(n){return p.back.indexOf(n)<0});
+    if(p.back.length)notice(p.back.join(', ')+(p.back.length===1?' is':' are')+' connected');else if(away.length)notice(away.join(', ')+(away.length===1?' was':' were')+' disconnected');
+  }
+  api.on(function(name,p){
+    if(name==='audio.glitch')onGlitch(p);
+    else if(name==='audio.lost')onAudioLost(p);
+    else if(name==='audio.back')onAudioBack(p);
+    else if(name==='midi.devices')onMidiDevices(p);
+  });
+  function sendOptions(){return api.call('engine.setOptions',{autoReconnect:!!pref('autoReconnect')}).catch(function(){})}
   function applyAudio(cfg){
     return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();ensureIo();if(cfg.device&&st.device)cfg.device=st.device;settings.audio=cfg;saveSettings();
       return api.call('graph.set',JSON.parse(lastGraph||'{"wires":[]}')).then(function(){return st})});
@@ -1511,18 +1560,19 @@
       }
     });
   }
-  // names = every device the user wants on; only those plugged in now are opened, the rest are remembered and open when they come back
+  // names = every device the user wants on; the engine opens those that are plugged in now, and the others when they are plugged in
   function setMidiOut(names){
     ENAB_OUT=names.slice();var open=names.filter(function(n){return AVAIL_OUT.indexOf(n)>-1});
-    return api.call('midi.setOutputs',{names:open}).then(function(){DEVS_OUT=open;settings.midiOutputs=ENAB_OUT;saveSettings();ensureIo()});
+    return api.call('midi.setOutputs',{names:ENAB_OUT}).then(function(){DEVS_OUT=open;settings.midiOutputs=ENAB_OUT;saveSettings();ensureIo()});
   }
   function setMidi(names){
     ENAB_IN=names.slice();var open=names.filter(function(n){return AVAIL_IN.indexOf(n)>-1});
-    return api.call('midi.setInputs',{names:open}).then(function(){DEVS=open;settings.midiInputs=ENAB_IN;saveSettings();ensureIo();pushBindings()});
+    return api.call('midi.setInputs',{names:ENAB_IN}).then(function(){DEVS=open;settings.midiInputs=ENAB_IN;saveSettings();ensureIo();pushBindings()});
   }
   // which devices are plugged in now; a device the user switched on that has come back is opened again
   function refreshDevices(){
-    return Promise.all([api.call('midi.inputs'),api.call('midi.outputs'),api.call('audio.devices')]).then(function(r){
+    // looking for audio devices opens each driver, which can stop the audio that is playing (ASIO drivers stop WASAPI), so not then
+    return Promise.all([api.call('midi.inputs'),api.call('midi.outputs'),audioState.running?audioDevs:api.call('audio.devices')]).then(function(r){
       var oldI=AVAIL_IN.join('|'),oldO=AVAIL_OUT.join('|');
       AVAIL_IN=r[0].map(function(a){return a.name});AVAIL_OUT=r[1].map(function(a){return a.name});audioDevs=r[2];
       var p=Promise.resolve();
@@ -1546,7 +1596,7 @@
     }
     var cfg=Object.assign({sampleRate:48000,bufferSize:512,useInput:true},settings.audio||{});
     if(id==='aout'){
-      if(audioState.running){
+      if(audioState.running||audioState.waiting){
         api.call('audio.stop').then(function(st){audioState=st;updateAudioPill();ensureIo();markDirty();say('Audio stopped')}).catch(function(e){say(e.message)});
       }else applyAudio(cfg).then(function(){say('Audio started')}).catch(function(e){say('Audio could not start: '+e.message)});
       return;
@@ -1861,20 +1911,21 @@
     else if(k==='about')aboutDlg();else if(k==='log')openLog();else if(k==='docs')host.openExternal('docs');else if(k==='repo')host.openExternal('repo');
   }
   // ---------- engine log window ----------
-  // Colours each line of the engine log: [main] / [window] tags, errors, warnings, and and numbers and quoted text.
+  // Colours each line of the engine log: the time, [main] / [window] tags, errors, warnings, and and numbers and quoted text.
   function highlightLog(text){
     return text.split('\n').map(function(line){
+      var at=(line.match(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} /)||[''])[0];line=line.slice(at.length);
       var h=escapeHtml(line),cls='';
       if(/crash|error|fail|exception|fatal|exited with code [1-9-]|signal/i.test(line))cls='lg-err';
       else if(/warn|skipp|timeout|timed out|not found|unavailable/i.test(line))cls='lg-warn';
       h=h.replace(/^\[(main|window)\]/,'<span class="lg-tag">[$1]</span>').replace(/(?<![&#\w.])(\d+(?:\.\d+)?)(?![\w;])/g,'<span class="lg-num">$1</span>').replace(/(&quot;[^&]*?&quot;)/g,'<span class="lg-str">$1</span>');
-      return cls?'<span class="'+cls+'">'+h+'</span>':h;
+      return (at?'<span class="mute">'+at+'</span>':'')+(cls?'<span class="'+cls+'">'+h+'</span>':h);
     }).join('\n');
   }
   function openLog(){
     host.readLog().then(function(r){
       var note=r.error?'<p class="mute" style="font-size:12px">The log could not be read: '+escapeHtml(r.error)+'</p>':(r.truncated?'<p class="mute" style="font-size:12px">The log is long, so only the end of it is shown.</p>':'');
-      var d=dialog('Engine log',860,'<p style="margin-top:0">The engine writes this log each time Rigorous starts. It is useful when reporting a problem.</p>'+note+'<pre class="logview mono" tabindex="0">'+(r.text?highlightLog(r.text):'<span class="mute">(the log is empty)</span>')+'</pre><p class="mute mono" style="font-size:11.5px;word-break:break-all;margin-bottom:0">'+escapeHtml(r.path)+'</p>',[
+      var d=dialog('Engine log',860,'<p style="margin-top:0">This is the log since Rigorous was started. It is useful when reporting a problem.'+(+pref('logDays')?' Earlier logs, from the last '+(+pref('logDays')===1?'day':pref('logDays')+' days')+', are in the <b>logs</b> folder next to it.':'')+'</p>'+note+'<pre class="logview mono" tabindex="0">'+(r.text?highlightLog(r.text):'<span class="mute">(the log is empty)</span>')+'</pre><p class="mute mono" style="font-size:11.5px;word-break:break-all;margin-bottom:0">'+escapeHtml(r.path)+'</p>',[
         {label:'Show in folder',id:'show',action:function(dd,x){host.showLog()}},
         {label:'Copy',action:function(dd,x){try{navigator.clipboard.writeText(r.text);x.textContent='Copied'}catch(e){}}},
         {label:'Close',primary:true,action:function(dd){dd.close()}}]);
@@ -1898,7 +1949,7 @@
       {k:'rememberWinPos',label:'Remember plugin window positions'}]},
     {title:'MIDI and audio',items:[
       {k:'autoStartAudio',label:'Start audio when Rigorous starts'},
-      {k:'autoReconnect',label:'Reconnect MIDI devices automatically when they are plugged back in',note:'Checked when the Rigorous window is focused.'}]},
+      {k:'autoReconnect',label:'Reconnect audio and MIDI devices automatically when they come back',note:'For a device that is unplugged, or drops out for a moment, while Rigorous is running.'}]},
     {title:'Appearance',items:[
       {k:'uiScale',label:'UI scale',opts:[[80,'80%'],[90,'90%'],[100,'100%'],[110,'110%'],[125,'125%'],[150,'150%']]},
       {k:'theme',label:'Theme',opts:[['dark','Dark'],['light','Light'],['system','Follow the system']]},
@@ -1906,7 +1957,8 @@
       {k:'reduceMotion',label:'Reduce motion',note:'Rigorous also follows the system setting.'}]},
     {title:'Housekeeping',items:[
       {k:'rescanOnStart',label:'Rescan for plugins on startup'},
-      {k:'recentCount',label:'Number of recent files kept',opts:[[2,'2'],[5,'5'],[10,'10'],[20,'20']]}]}];
+      {k:'recentCount',label:'Number of recent files kept',opts:[[2,'2'],[5,'5'],[10,'10'],[20,'20']]},
+      {k:'logDays',label:'Keep old engine logs for',note:'The log of each run of Rigorous is kept this long, in the logs folder next to the engine log. Older ones are deleted when Rigorous starts.',opts:[[0,'Do not keep them'],[1,'1 day'],[3,'3 days'],[7,'7 days'],[14,'14 days'],[30,'30 days'],[90,'90 days'],[365,'1 year']]}]}];
   var prefTimer=0;
   function applyVisual(){
     var r=document.documentElement,t=pref('theme');
@@ -1924,12 +1976,13 @@
       if(p.opts)return '<div class="pref sel"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><select id="pf_'+p.k+'" data-pk="'+p.k+'">'+p.opts.map(function(o){return '<option value="'+o[0]+'"'+(String(pref(p.k))===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+note+'</div>';
       return '<div class="pref"><label><input type="checkbox" data-pk="'+p.k+'"'+(pref(p.k)?' checked':'')+'> '+escapeHtml(p.label)+'</label>'+note+'</div>'}).join('')}).join('')+'</div>';
     var d=dialog('Preferences',620,h,[{label:'Reset all preferences',id:'reset',action:function(dd){
-      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});saveSettings();applyVisual();ensureIo();drawWires();dd.close();openPrefs();say('Preferences reset to their defaults')}},{label:'Close',primary:true}]);
+      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});saveSettings();applyVisual();sendOptions();ensureIo();drawWires();dd.close();openPrefs();say('Preferences reset to their defaults')}},{label:'Close',primary:true}]);
     d.foot.firstChild.style.marginRight='auto';
     function changed(i){
       var k=i.dataset.pk,v=i.type==='checkbox'?i.checked:(typeof PREF_DEF[k]==='number'?+i.value:i.value);
       settings[k]=v;saveSettings();applyVisual();
       if(k==='wireStyle')drawWires();
+      else if(k==='autoReconnect')sendOptions();
       else if(k==='recentCount'&&(settings.recent||[]).length>v){settings.recent=settings.recent.slice(0,v);saveSettings()}
     }
     d.body.querySelectorAll('[data-pk]').forEach(function(i){i.addEventListener('change',function(){changed(i)})});
@@ -2055,6 +2108,7 @@
   function reinitEngine(wasRunning){
     var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
     var p=(wasRunning||pref('autoStartAudio'))?api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill()}).catch(function(e){say('Audio could not restart: '+e.message)}):Promise.resolve();
+    sendOptions();
     return p.then(function(){return api.call('midi.inputs').then(function(a){AVAIL_IN=a.map(function(x){return x.name});return setMidi(ENAB_IN)})})
       .then(function(){return api.call('midi.outputs').then(function(a){AVAIL_OUT=a.map(function(x){return x.name});return setMidiOut(ENAB_OUT)})})
       .then(function(){return api.call('transport.tempo',{bpm:T.bpm}).catch(function(){})})
@@ -2117,10 +2171,12 @@
   function boot(){
     say('Starting the audio engine...');
     api.ready().then(function(){return host.getSettings()}).then(function(s){
-      settings=s||{};applyVisual();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
+      settings=s||{};applyVisual();sendOptions();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
       return api.call('engine.info').then(function(i){engineInfo=i;var lc=$('chipLv2');if(lc&&i.lv2)lc.hidden=false}).then(function(){return api.call('scan.list')});
     }).then(function(d){
       scanData=d;list();
+      return api.call('audio.devices').then(function(a){audioDevs=a});  // before audio starts: see refreshDevices
+    }).then(function(){
       var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
       if(!pref('autoStartAudio')){updateAudioPill();return}
       return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();if(cfg.device&&st.device)cfg.device=st.device;settings.audio=cfg}).catch(function(e){say('Audio could not start: '+e.message);openSettings()});
@@ -2136,7 +2192,6 @@
         var o={midiOutputs:settings.midiOutputs||[]};
         return resolveDevNames(o).then(function(){settings.midiOutputs=o.midiOutputs;return setMidiOut(settings.midiOutputs)});
       });
-    }).then(function(){return api.call('audio.devices').then(function(d){audioDevs=d})
     }).then(function(){
       ensureIo();project.dirty=false;updateTitle();inspect();drawWires();setTimeout(function(){project.dirty=false;updateTitle()},300);
       zoom=pref('defaultZoom')/100;if(window.phFit)window.phFit();

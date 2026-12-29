@@ -12,6 +12,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
+const logs = require('./logs.js');
 
 let win = null;
 let engine = null;
@@ -22,7 +23,7 @@ const ready = new Promise((r) => { readyResolve = r; });
 let dirty = false;
 let forceQuit = false;
 let quitting = false;          // the app is closing: an engine that ends then is not a crash
-let logStream = null;
+let logStream = null;          // writes engine.log, with the time in front of each line (see logs.js)
 let restartTimes = [];         // when the engine was last restarted after a crash, to stop a restart loop
 const MAX_RESTARTS = 3;        // allowed within RESTART_WINDOW_MS
 const RESTART_WINDOW_MS = 60000;
@@ -53,8 +54,14 @@ function readCrashReport() {
 
 function startEngine(restart) {
   const exe = enginePath();
-  if (!logStream) logStream = fs.createWriteStream(path.join(app.getPath('userData'), 'engine.log'), { flags: 'w' });
-  else logStream.write('\n[main] ' + (restart ? 'restarting' : 'starting') + ' the engine\n');
+  if (!logStream) {
+    const dir = app.getPath('userData');
+    logs.archive(dir, readSettings().logDays);
+    const file = fs.createWriteStream(path.join(dir, 'engine.log'), { flags: 'w' });
+    file.on('error', () => { /* a full or read-only disk: go on without a log */ });
+    logStream = logs.lineWriter(file);
+    logStream.write('[main] Rigorous ' + app.getVersion() + ' on ' + process.platform + ' ' + require('node:os').release() + '\n');
+  } else logStream.write('[main] ' + (restart ? 'restarting' : 'starting') + ' the engine\n');
   try { fs.rmSync(crashFile(), { force: true }); } catch { /* ignore */ }
   if (!fs.existsSync(exe)) {
     dialog.showErrorBox('Rigorous', 'The audio engine was not found:\n' + exe);
@@ -62,7 +69,8 @@ function startEngine(restart) {
   }
   engine = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, RIGOROUS_CRASH_FILE: crashFile() } });
   const me = engine;
-  engine.stderr.on('data', (d) => logStream.write(d));
+  engine.stderr.setEncoding('utf8');
+  engine.stderr.on('data', (d) => logStream.write(d, 'engine'));
   engine.stdin.on('error', () => { /* the engine has gone (EPIPE): the exit handler reports it */ });
   readline.createInterface({ input: engine.stdout }).on('line', (line) => {
     let m;
@@ -82,7 +90,8 @@ function startEngine(restart) {
   });
   engine.on('exit', (code, signal) => {
     if (engine !== me) return;
-    logStream.write('\n[main] engine exited with code ' + code + (signal ? ' (signal ' + signal + ')' : '') + '\n');
+    logStream.flush();
+    logStream.write('[main] engine exited with code ' + code + (signal ? ' (signal ' + signal + ')' : '') + '\n');
     for (const p of pending.values()) p.reject(new Error('The audio engine stopped'));
     pending.clear();
     engine = null;
@@ -217,6 +226,7 @@ app.on('open-file', (e, p) => {
 });
 
 app.whenReady().then(() => {
+  if (!app.hasSingleInstanceLock()) return;  // this one is about to quit: leave the running Rigorous's log alone
   showSplash();
   ipcMain.handle('app:initialFile', () => { const p = initialFile; initialFile = null; return p; });
   startEngine();

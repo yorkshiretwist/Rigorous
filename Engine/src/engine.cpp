@@ -15,6 +15,10 @@
 #include <unistd.h>
 #include <fstream>
 #endif
+#ifdef __linux__
+#include <pthread.h>
+#include <sys/resource.h>
+#endif
 
 
 namespace {
@@ -86,7 +90,6 @@ json Engine::audioDevices() {
 }
 
 // ---------- performance ----------
-static uint64_t wallNs() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static uint64_t procCpuNs() {
 #ifdef _WIN32
   FILETIME c, e, k, u;
@@ -221,11 +224,40 @@ json Engine::perf(bool threads) {
 }
 
 json Engine::audioStatus() {
-  return {{"running", running_}, {"api", apiName_}, {"device", deviceName_}, {"sampleRate", sr_}, {"bufferSize", block_}, {"inputs", inCh_}, {"outputs", outCh_}, {"error", lastRtError_}};
+  return {{"running", running_}, {"api", apiName_}, {"device", deviceName_}, {"sampleRate", sr_}, {"bufferSize", block_}, {"inputs", inCh_}, {"outputs", outCh_}, {"error", rtError()},
+          {"waiting", waiting_}, {"glitches", glitches_}};
 }
+
+// RtAudio reports from whichever thread is running. A stream that has lost its device can report many times a second.
+void Engine::onRtError(RtAudioErrorType type, const std::string& msg) {
+  std::lock_guard<std::mutex> l(rtErrMx_);
+  lastRtError_ = msg;
+  if (type == RTAUDIO_DEVICE_DISCONNECT) deviceGone_ = true;
+  uint64_t now = wallNs();
+  if (msg == rtErrLast_ && now - rtErrAt_ < 10000000000ull) { rtErrRepeats_++; return; }
+  if (rtErrRepeats_) LOGF("RtAudio: (the last message was repeated %u times)", rtErrRepeats_);
+  LOGF("RtAudio: %s", msg.c_str());
+  rtErrLast_ = msg; rtErrAt_ = now; rtErrRepeats_ = 0;
+}
+std::string Engine::rtError() { std::lock_guard<std::mutex> l(rtErrMx_); return lastRtError_; }
 
 json Engine::audioStart(const json& cfg, std::string& err) {
   audioStop();
+  glitches_ = 0;
+  openAudio(cfg, false, err);
+  return audioStatus();
+}
+
+void Engine::audioStop() {
+  waiting_ = false;
+  if (rt_) LOGF("audio stopped");
+  closeAudio();
+}
+
+json Engine::openAudio(const json& cfg, bool strict, std::string& err) {
+  struct Busy { bool& b; explicit Busy(bool& x) : b(x) { b = true; } ~Busy() { b = false; } };
+  closeAudio();
+  Busy busy(busy_);
   std::vector<RtAudio::Api> apis;
   RtAudio::getCompiledApi(apis);
   RtAudio::Api api = apis.empty() ? RtAudio::UNSPECIFIED : apis[0];
@@ -237,8 +269,10 @@ json Engine::audioStart(const json& cfg, std::string& err) {
       if (found) break;
     }
   for (auto a : apis) if (RtAudio::getApiName(a) == want) api = a;
-  lastRtError_.clear();
-  rt_ = std::make_unique<RtAudio>(api, [this](RtAudioErrorType, const std::string& m) { lastRtError_ = m; LOGF("RtAudio: %s", m.c_str()); });
+  { std::lock_guard<std::mutex> l(rtErrMx_); lastRtError_.clear(); }
+  deviceGone_ = false;
+  auto why = [this](const char* otherwise) { std::string e = rtError(); return e.empty() ? std::string(otherwise) : e; };
+  rt_ = std::make_unique<RtAudio>(api, [this](RtAudioErrorType t, const std::string& m) { onRtError(t, m); });
   apiName_ = RtAudio::getApiName(api);
   // ASIO cannot be probed once its stream is open, so remember its device list now. Without this, starting on ASIO at launch
   // (from the saved settings) left the settings dialog with no ASIO entry at all.
@@ -251,6 +285,7 @@ json Engine::audioStart(const json& cfg, std::string& err) {
     for (unsigned d : ids) names.push_back(rt_->getDeviceInfo(d).name);
     int k = devnames::audioResolve(dev, names);
     if (k >= 0) id = ids[(size_t)k];
+    else if (strict) { err = "the device is not connected"; rt_.reset(); return {}; }
   }
   RtAudio::DeviceInfo info = rt_->getDeviceInfo(id);
   if (info.outputChannels == 0) { err = "that device has no outputs"; rt_.reset(); return {}; }
@@ -264,7 +299,7 @@ json Engine::audioStart(const json& cfg, std::string& err) {
   opt.flags = RTAUDIO_NONINTERLEAVED | RTAUDIO_SCHEDULE_REALTIME;
   opt.streamName = "Rigorous";
   RtAudioErrorType r = rt_->openStream(&outP, useIn ? &inP : nullptr, RTAUDIO_FLOAT32, sr_, &bf, &Engine::rtCallback, this, &opt);
-  if (r != RTAUDIO_NO_ERROR) { err = lastRtError_.empty() ? "could not open the audio device" : lastRtError_; rt_.reset(); return {}; }
+  if (r != RTAUDIO_NO_ERROR) { err = why("could not open the audio device"); rt_.reset(); return {}; }
   block_ = bf;
   outCh_ = (int)outP.nChannels;
   inCh_ = useIn ? (int)inP.nChannels : 0;
@@ -273,30 +308,101 @@ json Engine::audioStart(const json& cfg, std::string& err) {
   auto aout = std::make_shared<NodeRT>(); aout->kind = NodeRT::AudioOut; aout->id = -2; aout->allocate(outCh_, 0, CAP);
   nodes_[-1] = ain; nodes_[-2] = aout;
   for (auto& n : nodes_) if (n.second->plugin) n.second->plugin->prepare(sr_, (int)block_);
+  // MIDI that came in while audio was stopped is stale, and may have held the note-offs of notes that were sounding
+  for (auto& n : nodes_) if (n.second->kind == NodeRT::MidiIn) { uint32_t v; while (n.second->ring->pop(v)) {} n.second->release = true; }
   samples_ = 0;
   rebuild();
-  if (rt_->startStream() != RTAUDIO_NO_ERROR) { err = lastRtError_.empty() ? "could not start the stream" : lastRtError_; audioStop(); return {}; }
+  lastBlock_ = 0; lastFaults_ = -1; rtPriority_ = -1; warmUp_ = std::max(8u, sr_ / 2 / std::max(1u, block_));
+  { BlockReport old; while (reports_.pop(old)) {} }
+  if (rt_->startStream() != RTAUDIO_NO_ERROR) { err = why("could not start the stream"); closeAudio(); return {}; }
   running_ = true;
+  audioCfg_ = cfg;
+  seenBlocks_ = blocks_.load(); watchAt_ = paceAt_ = portsAt_ = wallNs(); paceFrames_ = frames_.load(); stallNs_ = 0; stuckLogged_ = prioLogged_ = false;
+  LOGF("audio started: %s, %s, %u Hz, %u samples (%.1f ms), %d in, %d out", apiName_.c_str(), deviceName_.c_str(), sr_, block_, 1000.0 * block_ / sr_, inCh_, outCh_);
   return audioStatus();
 }
 
-void Engine::audioStop() {
+void Engine::closeAudio(bool dead) {
+  bool was = busy_;
+  busy_ = true;
   if (rt_) {
-    if (rt_->isStreamRunning()) rt_->stopStream();
+    if (apiName_ == "jack") {
+      // Not stopStream(): it waits for the next callback, and waits for ever if the server has stopped calling. If the server went away
+      // RtAudio is already closing the stream on a thread of its own: let it finish.
+      if (deviceGone_) { for (int i = 0; i < 50 && rt_->isStreamOpen(); i++) plat::sleepMs(20); plat::sleepMs(50); }
+    } else if (!dead && !deviceGone_ && rt_->isStreamRunning()) rt_->stopStream();
     if (rt_->isStreamOpen()) rt_->closeStream();
     rt_.reset();
   }
   running_ = false;
+  inBlock_ = false;
   if (nodes_.count(-1)) { zombies_.push_back(nodes_[-1]); nodes_.erase(-1); }
   if (nodes_.count(-2)) { zombies_.push_back(nodes_[-2]); nodes_.erase(-2); }
   rebuild();
   zombies_.clear();
   inCh_ = outCh_ = 0;
+  busy_ = was;
 }
 
-int Engine::rtCallback(void* out, void* in, unsigned frames, double, RtAudioStreamStatus, void* user) {
-  static_cast<Engine*>(user)->process(static_cast<float*>(in), static_cast<float*>(out), frames);
+int Engine::rtCallback(void* out, void* in, unsigned frames, double, RtAudioStreamStatus status, void* user) {
+  static_cast<Engine*>(user)->audioBlock(static_cast<float*>(in), static_cast<float*>(out), frames, status != 0);
   return 0;
+}
+
+// Audio thread: makes one block, and notes anything that went wrong with it.
+void Engine::audioBlock(float* in, float* out, unsigned frames, bool dropout) {
+  uint64_t t0 = wallNs();
+  inBlock_.store(true, std::memory_order_relaxed);
+  slowNode_ = 0; slowNs_ = 0;
+  process(in, out, frames);
+  BlockReport r;
+  checkOutput(out, std::min(frames, (unsigned)CAP), r);
+  uint64_t t1 = wallNs();
+  double period = 1e9 * frames / std::max(1u, sr_);
+#ifdef __linux__
+  rusage ru{};
+  if (getrusage(RUSAGE_THREAD, &ru) == 0) { if (lastFaults_ >= 0) r.faults = (uint32_t)(ru.ru_majflt - lastFaults_); lastFaults_ = ru.ru_majflt; }
+  if (rtPriority_.load(std::memory_order_relaxed) < 0) {
+    int policy = 0; sched_param sp{};
+    if (pthread_getschedparam(pthread_self(), &policy, &sp) == 0) rtPriority_.store((policy & 0xFF) == SCHED_FIFO || (policy & 0xFF) == SCHED_RR ? sp.sched_priority : 0, std::memory_order_relaxed);
+  }
+#endif
+  if (warmUp_) warmUp_--;  // the first blocks after a start are often irregular
+  else {
+    if (t1 - t0 > period) r.what |= BlockReport::Slow;
+    // drivers that share the device call in small bursts, so only a gap no buffering would cover counts
+    if (lastBlock_ && t0 - lastBlock_ > std::max(3 * period, period + 20e6)) r.what |= BlockReport::Late;
+    if (dropout) r.what |= BlockReport::Driver;
+  }
+  if (r.what) {
+    r.blockMs = (float)((t1 - t0) / 1e6);
+    r.gapMs = lastBlock_ ? (float)((t0 - lastBlock_) / 1e6) : 0.f;
+    r.slowNode = slowNode_; r.slowMs = (float)(slowNs_ / 1e6);
+    reports_.push(r);
+  }
+  lastBlock_ = t0;
+  frames_.fetch_add(frames, std::memory_order_relaxed);
+  inBlock_.store(false, std::memory_order_relaxed);
+}
+
+void Engine::checkOutput(float* out, unsigned frames, BlockReport& r) {
+  auto valid = [](const float* p, unsigned n) { bool ok = true; for (unsigned i = 0; i < n; i++) ok &= std::fabs(p[i]) < 1e9f; return ok; };  // false for NaN too
+  bool bad = false;
+  for (int c = 0; c < outCh_; c++) {
+    float* p = out + (size_t)c * frames;
+    if (!valid(p, frames)) { bad = true; std::memset(p, 0, sizeof(float) * frames); continue; }
+    float peak = 0;
+    for (unsigned i = 0; i < frames; i++) peak = std::max(peak, std::fabs(p[i]));
+    r.peak = std::max(r.peak, peak);
+  }
+  if (r.peak > 1.f) r.what |= BlockReport::Clip;
+  if (!bad) return;
+  r.what |= BlockReport::Invalid;
+  if (Graph* g = graph_.load(std::memory_order_acquire))
+    for (NodeRT* n : g->order) {
+      if (n->kind != NodeRT::Plug) continue;
+      for (auto& ch : n->out) if (!valid(ch.data(), frames)) { r.badNode = n->id; return; }
+    }
 }
 
 json Engine::midiInputs() {
@@ -334,36 +440,64 @@ void Engine::midiSetInputs(const std::vector<std::string>& wanted) {
   // close devices that are no longer wanted
   for (auto it = midiDevs_.begin(); it != midiDevs_.end();) {
     if (std::find(names.begin(), names.end(), (*it)->name) == names.end()) {
-      (*it)->in->cancelCallback();
-      (*it)->in->closePort();
+      (*it)->in.reset();
       if (nodes_.count((*it)->nodeId)) { zombies_.push_back(nodes_[(*it)->nodeId]); nodes_.erase((*it)->nodeId); }
       it = midiDevs_.erase(it);
     } else ++it;
   }
+  std::vector<std::string> raw;
+  try { RtMidiIn m(RtMidi::UNSPECIFIED, "Rigorous"); raw = midiPortNames(m); } catch (...) {}
   for (auto& name : names) {
-    bool have = false;
-    for (auto& d : midiDevs_) if (d->name == name) have = true;
-    if (have) continue;
-    try {
-      auto in = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "Rigorous");
-      int port = -1;
-      { std::vector<std::string> raw = midiPortNames(*in); port = devnames::midiResolve(name, raw, devnames::midiCanonicalList(raw)); }
-      if (port < 0) { LOGF("MIDI input not found: %s", name.c_str()); continue; }
+    MidiDev* dev = nullptr;
+    for (auto& d : midiDevs_) if (d->name == name) dev = d.get();
+    if (!dev) {
       auto d = std::make_unique<MidiDev>();
       d->eng = this; d->name = name; d->ring = std::make_unique<MidiRing>();
       d->nodeId = -(1000 + nextId_++);
       auto n = std::make_shared<NodeRT>();
       n->kind = NodeRT::MidiIn; n->id = d->nodeId; n->midiDevice = name; n->ring = d->ring.get(); n->allocate(0, 0, 1);
       nodes_[n->id] = n;
-      in->setCallback(&Engine::midiCallback, d.get());
-      in->ignoreTypes(true, true, true);
-      in->openPort((unsigned)port, "in");
-      d->in = std::move(in);
+      dev = d.get();
       midiDevs_.push_back(std::move(d));
-    } catch (std::exception& e) { LOGF("MIDI error: %s", e.what()); }
+    }
+    if (!dev->in && !openMidi(*dev, raw)) LOGF("MIDI input not available: %s", name.c_str());
   }
   rebuild();
   zombies_.clear();
+}
+
+// Opens the port that `d` means, if it is in the list `raw` (and no other device has it open).
+bool Engine::openMidi(MidiDev& d, const std::vector<std::string>& raw) {
+  int port = devnames::midiResolve(d.name, raw, devnames::midiCanonicalList(raw));
+  if (port < 0) return false;
+  for (auto& o : midiDevs_) if (o->in && o->raw == raw[(size_t)port]) return false;
+  try {
+    auto in = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "Rigorous");
+    in->setCallback(&Engine::midiCallback, &d);
+    in->ignoreTypes(true, true, true);
+    in->openPort((unsigned)port, "in");
+    // without this, closing the port of a device that has been unplugged can throw from a destructor, which ends the program
+    in->setErrorCallback([](RtMidiError::Type, const std::string& m, void*) { LOGF("MIDI: %s", m.c_str()); });
+    d.in = std::move(in); d.raw = raw[(size_t)port];
+    LOGF("MIDI input opened: %s", d.name.c_str());
+    return true;
+  } catch (std::exception& e) { LOGF("MIDI error: %s", e.what()); }
+  return false;
+}
+bool Engine::openMidi(MidiOutDev& d, const std::vector<std::string>& raw) {
+  int port = devnames::midiResolve(d.name, raw, devnames::midiCanonicalList(raw));
+  if (port < 0) return false;
+  for (auto& o : midiOutDevs_) if (o->out && o->raw == raw[(size_t)port]) return false;
+  try {
+    auto out = std::make_unique<RtMidiOut>(RtMidi::UNSPECIFIED, "Rigorous");
+    out->openPort((unsigned)port, "out");
+    out->setErrorCallback([](RtMidiError::Type, const std::string&, void*) {});  // sending to a device that has gone fails every time
+    std::lock_guard<std::mutex> l(d.mx);
+    d.out = std::move(out); d.raw = raw[(size_t)port];
+    LOGF("MIDI output opened: %s", d.name.c_str());
+    return true;
+  } catch (std::exception& e) { LOGF("MIDI output error: %s", e.what()); }
+  return false;
 }
 
 void Engine::setBindings(const json& b) {
@@ -428,23 +562,19 @@ void Engine::midiSetOutputs(const std::vector<std::string>& wanted) {
       it = midiOutDevs_.erase(it);
     } else ++it;
   }
+  std::vector<std::string> raw;
+  try { RtMidiOut m(RtMidi::UNSPECIFIED, "Rigorous"); raw = midiPortNames(m); } catch (...) {}
   for (auto& name : names) {
-    bool have = false;
-    for (auto& d : midiOutDevs_) if (d->name == name) have = true;
-    if (have) continue;
-    try {
-      auto out = std::make_unique<RtMidiOut>(RtMidi::UNSPECIFIED, "Rigorous");
-      int port = -1;
-      { std::vector<std::string> raw = midiPortNames(*out); port = devnames::midiResolve(name, raw, devnames::midiCanonicalList(raw)); }
-      if (port < 0) { LOGF("MIDI output not found: %s", name.c_str()); continue; }
-      out->openPort((unsigned)port, "out");
+    MidiOutDev* dev = nullptr;
+    for (auto& d : midiOutDevs_) if (d->name == name) dev = d.get();
+    if (!dev) {
       auto d = std::make_unique<MidiOutDev>();
-      d->name = name; d->out = std::move(out); d->ring = std::make_unique<MidiRing>();
+      d->name = name; d->ring = std::make_unique<MidiRing>();
       d->nodeId = -(1000 + nextId_++);
       auto n = std::make_shared<NodeRT>();
       n->kind = NodeRT::MidiOut; n->id = d->nodeId; n->midiDevice = name; n->ring = d->ring.get(); n->allocate(0, 0, 1);
       nodes_[n->id] = n;
-      MidiOutDev* dev = d.get();
+      dev = d.get();
       d->th = std::thread([dev] {
         uint32_t v;
         std::vector<unsigned char> msg;
@@ -455,13 +585,15 @@ void Engine::midiSetOutputs(const std::vector<std::string>& wanted) {
             uint8_t st = (uint8_t)(v >> 16);
             msg.assign({st, (uint8_t)(v >> 8)});
             if ((st & 0xF0) != 0xC0 && (st & 0xF0) != 0xD0) msg.push_back((uint8_t)v);
-            try { dev->out->sendMessage(&msg); } catch (...) {}
+            std::lock_guard<std::mutex> l(dev->mx);
+            try { if (dev->out) dev->out->sendMessage(&msg); } catch (...) {}
           }
           if (!any) plat::sleepMs(1);
         }
       });
       midiOutDevs_.push_back(std::move(d));
-    } catch (std::exception& e) { LOGF("MIDI output error: %s", e.what()); }
+    }
+    if (!dev->out && !openMidi(*dev, raw)) LOGF("MIDI output not available: %s", name.c_str());
   }
   rebuild();
   zombies_.clear();
@@ -730,7 +862,12 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
         break;
       case NodeRT::MidiIn: {
         uint32_t v;
-        while (n->ring && n->ring->pop(v)) n->midiOut.push({0, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v});
+        if (n->release.exchange(false)) n->held.release([&](uint8_t st, uint8_t d1, uint8_t d2) { n->midiOut.push({0, st, d1, d2}); });
+        while (n->ring && n->ring->pop(v)) {
+          MidiEv e{0, (uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v};
+          n->held.track(e.st, e.d1, e.d2);
+          n->midiOut.push(e);
+        }
         break;
       }
       case NodeRT::MidiOut:
@@ -746,7 +883,10 @@ void Engine::process(float* inBuf, float* outBuf, unsigned frames) {
           n->midiOut = n->midiIn;
           break;
         }
+        uint64_t t0 = n->busyNs.load(std::memory_order_relaxed);
         { BusyTimer pt(n->busyNs); crash::Scope cs(crash::g_audioNode, n->id); n->plugin->process(n->inPtr.data(), n->outPtr.data(), (int)frames, n->midiIn, n->midiOut, t); }
+        uint64_t took = n->busyNs.load(std::memory_order_relaxed) - t0;
+        if (took > slowNs_) { slowNs_ = took; slowNode_ = n->id; }
         break;
       }
     }
@@ -786,6 +926,7 @@ void Engine::monitorStop(int wireId, const std::string& kind) {
 
 std::vector<json> Engine::drainEvents() {
   std::vector<json> out;
+  watch(out);
   {
     std::lock_guard<std::mutex> l(evMx_);
     if (!midiOut_.empty()) { out.push_back({{"event", "midi.messages"}, {"params", {{"messages", midiOut_}}}}); midiOut_.clear(); }
