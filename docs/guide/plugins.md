@@ -63,4 +63,4 @@ Click the **star** beside a plugin to mark it as a favourite. Tick **Favourites 
 
 **Drag** a plugin from the list onto the canvas, or **double-click** it. A node appears on the canvas. See [Creating a graph](graph.md).
 
-> **Note:** Rigorous 0.1.0 supports **VST3** and **CLAP** plugins on all systems and **LV2** on Linux. It doesn't support the older VST2 format or Apple's AU format.
+> **Note:** Rigorous 0.2.0 supports **VST3** and **CLAP** plugins on all systems and **LV2** on Linux. It doesn't support the older VST2 format or Apple's AU format.

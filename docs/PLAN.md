@@ -2,7 +2,7 @@
 
 A cross-platform host for audio plugins. Plugins sit on a free 2D canvas and are joined by wires (audio and MIDI). The whole setup saves to a file and reloads.
 
-Status: **historical.** This was the plan written before any code, with the decisions made in review rounds; it is kept as a design record. The app now exists (version 0.1.0): see the notes at the end for where it differs from this plan, [developers.md](../developers.md) for how it is built, and the [README](../README.md) for what it does today. The UI mockups were scratch files and are not in the repository.
+Status: **historical.** This was the plan written before any code, with the decisions made in review rounds; it is kept as a design record. The app now exists: see the notes at the end for where it differs from this plan, [developers.md](../developers.md) for how it is built, and the [README](../README.md) for what it does today. The UI mockups were scratch files and are not in the repository.
 
 ## Terminology
 
