@@ -5,7 +5,7 @@ section: Keeping your work
 summary: Save your rig as a .rigo file, open it again, and recover from a crash.
 ---
 
-Everything about your setup is stored in a **project file** with the extension **`.rigo`**.
+Everything about your setup is stored in a **project file** with the extension **`.rigo`**. ([Plugin tags](tags.md#where-your-tags-are-saved) and [preferences](preferences.md) are kept separately, because every project uses the same ones.)
 
 ![The File menu](../images/menu-file.png)
 

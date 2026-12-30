@@ -14,6 +14,7 @@ Rigorous is licensed under the GNU GPL v3 or later. It includes or links the fol
 | JACK (libjack) | LGPL-2.1, loaded at run time on Linux when present | JACK audio; only the headers are used to build |
 | X11 (libX11) | MIT | Linux plugin windows; provided by the system |
 | GTK 2 and GTK 3 | LGPL-2.1-or-later | Only the optional `rigorous-lv2-ui-gtk2` and `-gtk3` helper programs link GTK, dynamically, from the system, to show the GTK windows of LV2 plugins |
+| [renoise-fx-vst-selector](https://github.com/glitch191/renoise-fx-vst-selector) (plugin list) | MIT, Copyright (c) 2026 glitch191 | The tags of well-known plugins, converted into `UI/known-plugins.js`, which holds the full licence text |
 | Electron | MIT | The application shell (also bundles Chromium and its own notices) |
 
 ASIO is a trademark and software of Steinberg Media Technologies GmbH. Rigorous uses the ASIO SDK files that ship inside RtAudio, under the GNU GPL v3 option of Steinberg's dual licence (the other option is Steinberg's proprietary ASIO licensing agreement). Rigorous is itself released under the GPL v3 or later with its source code available, which is what that option requires.

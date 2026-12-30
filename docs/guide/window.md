@@ -28,11 +28,12 @@ New, open, save, **Recent files** (a fly-out of the projects you opened most rec
 
 ### View
 
-![The View menu: Auto layout, Zoom to fit, MIDI triggers, Performance and Preferences](../images/menu-view.png)
+![The View menu: Auto layout, Zoom to fit, MIDI triggers, Performance, Plugin tags and Preferences](../images/menu-view.png)
 
 - **Auto layout** and **Zoom to fit**: see [Layout and zoom](layout.md).
 - **MIDI triggers...**: a list of every trigger in your project. See [MIDI triggers](triggers.md).
 - **Performance...**: how hard Rigorous and each plugin is working. See [Monitors and performance](monitors.md).
+- **Plugin tags...**: every tag, with import and export. See [Plugin tags](tags.md).
 - **Preferences...**: see [Preferences and appearance](preferences.md).
 
 ### Engine

@@ -10,9 +10,11 @@ if (process.platform === 'linux') {
 }
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 const logs = require('./logs.js');
+const tagfile = require('./tagfile.js');
 
 let win = null;
 let engine = null;
@@ -254,6 +256,31 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('settings:get', () => readSettings());
   ipcMain.handle('settings:set', (e, s) => { fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2)); return true; });
+  // The user's plugin tags (see tagfile.js). A folder of '' means the default one.
+  const where = () => ({ packaged: app.isPackaged, platform: process.platform, execPath: process.execPath, env: process.env, userData: app.getPath('userData') });
+  ipcMain.handle('tags:load', (e, o) => tagfile.load(where(), o));
+  ipcMain.handle('tags:inspect', (e, folder) => tagfile.inspect(where(), folder));
+  ipcMain.handle('tags:save', (e, dir, stamp, text) => tagfile.save(dir, stamp, text));
+  // {file, text}, or null if the user chose nothing
+  const pickText = async (name, extensions) => {
+    const r = await dialog.showOpenDialog(win, { filters: [{ name, extensions }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  };
+  ipcMain.handle('tags:pick', async () => {
+    const file = await pickText('Plugin tags', ['json']);
+    return file && { file, text: await fs.promises.readFile(file, 'utf8') };
+  });
+  ipcMain.handle('tags:reaper', () => tagfile.findReaper({ platform: process.platform, env: process.env, home: os.homedir() }));
+  ipcMain.handle('tags:pickReaper', async () => {
+    const file = await pickText('REAPER categories (reaper-fxtags.ini)', ['ini']);
+    return file && tagfile.readReaper(file);
+  });
+  ipcMain.handle('tags:export', async (e, text) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: 'plugin-tags-copy.json', filters: [{ name: 'Plugin tags', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return null;
+    await fs.promises.writeFile(r.filePath, text, 'utf8');
+    return r.filePath;
+  });
   ipcMain.handle('app:setTitle', (e, t) => { if (win) win.setTitle(t); });
   ipcMain.handle('app:setDirty', (e, d) => { dirty = !!d; });
   ipcMain.handle('app:quit', () => { forceQuit = true; app.quit(); });

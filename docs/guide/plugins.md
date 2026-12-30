@@ -36,28 +36,32 @@ LV2 plugins are **folders** ending in `.lv2` (a *bundle*, which can hold several
 
 ## Browsing the list
 
-### Group by type, developer or folder, or show recent plugins
+### Group by tag, developer or folder, or show recent plugins
 
 The four tabs at the top of the list change how plugins are shown.
 
-- **Type**: *Instruments* (things that make sound from notes) and *Effects* (things that change sound).
+- **Recent**: the plugins you have added to the canvas, with the one you added last at the top. It's a quick way back to the plugins you are using at the moment. Adding a plugin again moves it back to the top, and the list is empty until you add your first plugin.
+- **Tag**: what they do, such as *Reverb*, *Delay* or *Synth*. A plugin with two tags is in both groups. Everything that makes sound from notes is under *Instrument*. See [Plugin tags](tags.md).
 - **Developer**: the company or person who made them.
 - **Folder**: where the files are on disk.
-- **Recent**: the plugins you have added to the canvas, with the one you added last at the top. It's a quick way back to the plugins you are using at the moment. Adding a plugin again moves it back to the top, and the list is empty until you add your first plugin.
 
 ![The plugin list grouped by developer](../images/plugin-list-developer.png)
 
 Click a group's title to fold or unfold it.
 
-### Search and format filters
+### Search and filters
 
-Type in the **Search plugins** box to narrow the list as you type. (Press **Alt+S** to jump to the box.) The **All / VST3 / CLAP** chips (and **LV2** on Linux) show only one format. Each plugin carries a coloured tag showing its format.
+Type in the **Search names or tags** box to narrow the list as you type. It looks at names, developers and tags. (Press **Alt+S** to jump to the box.) The **All / VST3 / CLAP** chips (and **LV2** on Linux) show only one format. Each plugin has a coloured label showing its format. **+ Tag** shows only plugins with a [tag](tags.md#finding-plugins-by-tag) you choose.
 
 ![Searching the plugin list for "odin"](../images/plugin-list-search.png)
 
 ### Favourites
 
 Click the **star** beside a plugin to mark it as a favourite. Tick **Favourites only** at the top left to show just those. It's a good way to keep a short list of the plugins you actually use out of hundreds.
+
+### Tags
+
+Rigorous tags most plugins by itself. **Right-click** a plugin to change its tags or add your own. See [Plugin tags](tags.md).
 
 ## Adding a plugin to your graph
 

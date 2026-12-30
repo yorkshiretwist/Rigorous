@@ -2,6 +2,15 @@
 
 All notable changes to Rigorous. Each release's full notes are on the [Releases](https://github.com/yorkshiretwist/Rigorous/releases) page.
 
+## Unreleased
+
+- Plugin tags: most plugins are tagged automatically (Reverb, Delay, Amp, Synth and more), from the categories they declare and a built-in list of well-known plugins. The plugin list has a **Tag** tab, search looks at tags, and **+ Tag** filters by one or more.
+- Right-click a plugin, or several selected ones, to add and remove tags.
+- **View > Plugin tags...** adds, renames, merges and deletes tags, exports and imports them, and imports from OwlPlug and REAPER.
+- Your tags are saved in `plugin-tags.json`, in the folder Rigorous is in. **Preferences** can move it to a folder that is backed up or shared between computers.
+- The plugin list tabs are now **Recent**, **Tag**, **Developer** and **Folder**. The **Type** tab is gone: use the **Instrument** tag instead.
+- The first start after updating scans every plugin again, once, to read its categories.
+
 ## 0.2.0 - 2026-12-29
 
 - Rigorous tries to reconnect audio and MIDI devices that are temporarily disconnected. This can be turned off in **Preferences**.

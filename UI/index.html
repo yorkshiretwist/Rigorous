@@ -22,11 +22,12 @@
     <aside class="side">
       <div class="toprow"><label class="favonly"><input type="checkbox" id="favonly"> <span class="starico on" aria-hidden="true">&#9733;</span> Favourites only</label><button class="btn" id="scanBtn" title="Scan for plugins">Scan...</button></div>
       <div class="ptabs" id="ptabs" role="tablist" aria-label="Group plugins by">
-        <button type="button" role="tab" data-t="type" aria-selected="true">Type</button><button type="button" role="tab" data-t="developer" aria-selected="false">Developer</button><button type="button" role="tab" data-t="folder" aria-selected="false">Folder</button><button type="button" role="tab" data-t="recent" aria-selected="false">Recent</button>
+        <button type="button" role="tab" data-t="recent" aria-selected="false">Recent</button><button type="button" role="tab" data-t="tag" aria-selected="true">Tag</button><button type="button" role="tab" data-t="developer" aria-selected="false">Developer</button><button type="button" role="tab" data-t="folder" aria-selected="false">Folder</button>
       </div>
-      <input type="search" id="q" placeholder="Search plugins" title="Alt+S" aria-label="Search plugins">
+      <input type="search" id="q" placeholder="Search names or tags" title="Alt+S" aria-label="Search names or tags">
       <div class="chips" id="chips">
         <span class="chip on" data-f="all">All</span><span class="chip f-vst3" data-f="vst3">VST3</span><span class="chip f-clap" data-f="clap">CLAP</span><span class="chip f-lv2" data-f="lv2" id="chipLv2" hidden>LV2</span>
+        <span id="tagchips"></span><button type="button" class="chip add" id="addTag" aria-haspopup="dialog" aria-expanded="false" title="Show only plugins with a tag">+ Tag</button>
       </div>
       <ul class="plist" id="plist"></ul>
       <p class="mute" id="plhint" style="font-size:11.5px;margin-top:10px">Drag a plugin onto the canvas, or double-click it.</p>    </aside>
@@ -46,6 +47,9 @@
     <div class="foot" style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line)"><button class="btn" id="ccancel">Cancel</button><button class="btn danger" id="cok" style="border-color:var(--bad)">Delete</button></div>
   </div>
 </div>
+<script src="known-plugins.js"></script>
+<script src="tags.js"></script>
+<script src="tag-import.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

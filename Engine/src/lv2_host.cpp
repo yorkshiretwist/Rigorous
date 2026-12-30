@@ -1155,6 +1155,16 @@ std::vector<PluginDesc> scanLv2File(const std::string& path, std::string& err) {
       inst = midiIn && !audioIn;
     }
     d.kind = inst ? "Instrument" : "Effect";
+    // its classes, without the LV2 core prefix; every plugin is also a plain "Plugin", which says nothing
+    if (LilvNodes* types = lilv_plugin_get_value(pl, rdfType)) {
+      const std::string core = LV2_CORE_PREFIX;
+      LILV_FOREACH(nodes, k, types) {
+        const LilvNode* t = lilv_nodes_get(types, k);
+        std::string uri = lilv_node_is_uri(t) ? lilv_node_as_uri(t) : "";
+        if (uri.compare(0, core.size(), core) == 0 && uri != LV2_CORE__Plugin) d.addCat(uri.substr(core.size()));
+      }
+      lilv_nodes_free(types);
+    }
     out.push_back(d);
   }
   }

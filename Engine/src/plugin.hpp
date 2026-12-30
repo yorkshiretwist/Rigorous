@@ -20,7 +20,15 @@ struct PluginDesc {
   std::string name;
   std::string vendor;
   std::string kind;      // "Instrument" | "Effect"
-  json toJson() const { return {{"format", format}, {"path", path}, {"uid", uid}, {"name", name}, {"vendor", vendor}, {"kind", kind}}; }
+  std::vector<std::string> cats;  // what the plugin says it is, in its format's own words: "Reverb" (VST3), "reverb" (CLAP), "ReverbPlugin" (LV2)
+  // Keeps a category once. Categories are plain ASCII words in all three formats; anything else is a fault in the plugin and would not
+  // survive as JSON, so it is left out.
+  void addCat(const std::string& c) {
+    if (c.empty() || std::find(cats.begin(), cats.end(), c) != cats.end()) return;
+    for (unsigned char ch : c) if (ch < 0x20 || ch > 0x7e) return;
+    cats.push_back(c);
+  }
+  json toJson() const { return {{"format", format}, {"path", path}, {"uid", uid}, {"name", name}, {"vendor", vendor}, {"kind", kind}, {"cats", cats}}; }
 };
 
 class Plugin {

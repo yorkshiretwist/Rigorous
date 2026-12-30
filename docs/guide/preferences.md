@@ -5,7 +5,7 @@ section: Keeping your work
 summary: Every setting in View > Preferences, and how to change how Rigorous looks.
 ---
 
-Choose **View > Preferences...** to change how Rigorous behaves and looks. Preferences apply to the whole app, so every project uses the same ones. They are saved with the app's settings, not in a project file. **Reset all preferences** puts them all back to how they started.
+Choose **View > Preferences...** to change how Rigorous behaves and looks. Preferences apply to the whole app, so every project uses the same ones. They are saved with the app's settings, not in a project file. **Reset all preferences** puts them all back to how they started. It doesn't delete your plugin tags.
 
 ![The Preferences window](../images/preferences.png)
 
@@ -35,6 +35,7 @@ Choose **View > Preferences...** to change how Rigorous behaves and looks. Prefe
 | --- | --- | --- |
 | Open windows from an Open GUI trigger centred and full screen | On | A plugin window opened by a [MIDI trigger](triggers.md) appears in the middle of the screen, and full screen if the plugin allows resizing. |
 | Remember plugin window positions | On | A plugin window opens where you last had it. |
+| Folder for the plugin tag file | The folder Rigorous is in | Where your [plugin tags](tags.md#where-your-tags-are-saved) are saved, as `plugin-tags.json`. Pick a folder that is backed up or shared to keep them safe or use them on another computer. **Use default** goes back to the folder Rigorous is in. |
 
 ## MIDI and audio
 

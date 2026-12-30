@@ -39,10 +39,13 @@ You don't need to know any of this to start. Come back whenever a word is unfami
 : A small program that makes or changes sound. An **instrument** plugin makes sound when it receives notes (a synth, a piano, a drum machine). An **effect** plugin changes sound that passes through it (reverb, delay, distortion).
 
 **VST3, CLAP, LV2**
-: Plugin formats, like file types. VST3 and CLAP work on Windows, Linux and macOS. LV2 works on Linux. Rigorous shows a coloured tag on each plugin so you can tell the formats apart.
+: Plugin formats, like file types. VST3 and CLAP work on Windows, Linux and macOS. LV2 works on Linux. Rigorous shows a coloured label on each plugin so you can tell the formats apart.
 
 **Scan**
 : Rigorous looking through your plugin folders to build its list of plugins.
+
+**Tag**
+: A word that says what a plugin is for, such as *Reverb* or *Synth*. Rigorous adds most of them by itself, and you can add your own. See [Plugin tags](tags.md).
 
 **Parameter**
 : One adjustable setting of a plugin: a knob, slider or switch such as *Cutoff*, *Volume* or *Reverb size*.

@@ -93,6 +93,7 @@ On macOS set `RIGOROUS_MAC_UNIVERSAL=1` when running `build-engine.mjs` for an e
 node --test "tests/unit/*.test.js"     # unit tests
 node tests/engine-info.mjs             # the engine starts and answers (safe with no audio hardware)
 node tests/engine-clap.mjs             # loads the bundled test CLAP plugin (Windows and Linux)
+node tests/engine-cats.mjs             # plugin categories, and rescanning after an update (needs no audio device)
 node tests/engine-devnames.mjs         # stable MIDI and audio device names (needs no hardware; checks what it finds)
 rigorous-devname-test                  # the name rules for Windows, Linux and macOS (build target `rigorous-devname-test`)
 ```
@@ -116,6 +117,8 @@ These need real hardware or plugins and are run by hand on a development machine
 | `engine-gui-x11.mjs` | Opens a plugin window under X11 (Linux; CI runs it under Xvfb). |
 | `engine-jack.mjs <engine> <plugin folder>` | Opens the JACK driver against a running JACK server and plays the MIDI test through it (Linux). |
 | `app-smoke.mjs <app exe>` | Starts the packaged app and checks the UI draws (used by CI; run under `xvfb-run` on Linux). |
+| `app-tags.mjs <app exe or Electron> [App folder]` | Plugin tags in the running app: tabs, search, the tag filter, editing tags, the folder of the tag file, and the scan after updating. Uses made-up plugins and its own settings folder; needs no audio device. |
+| `app-tag-window.mjs <app exe or Electron> [App folder]` | The Plugin tags window in the running app: new, renamed, merged and deleted tags, export and import, and the imports from REAPER and OwlPlug. Answers the file dialogs itself; needs no audio device. |
 | `cdp.mjs` | Drives the running Electron app over the DevTools protocol (start it with `--remote-debugging-port=9335`). |
 
 ## Crash recovery

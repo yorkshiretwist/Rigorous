@@ -51,14 +51,23 @@ static std::string homeDir() {
 std::string dataDir() {
   fs::path d;
 #ifdef _WIN32
+  // RIGOROUS_DATA_DIR: used by the tests, so that they do not change the real plugin cache
   wchar_t buf[MAX_PATH];
-  SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, buf);
-  d = fs::path(buf) / "Rigorous";
-#elif defined(__APPLE__)
+  DWORD n = GetEnvironmentVariableW(L"RIGOROUS_DATA_DIR", buf, MAX_PATH);
+  if (n > 0 && n < MAX_PATH) d = buf;
+  else {
+    SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, buf);
+    d = fs::path(buf) / "Rigorous";
+  }
+#else
+  const char* own = getenv("RIGOROUS_DATA_DIR");
+#ifdef __APPLE__
   d = fs::path(homeDir()) / "Library" / "Application Support" / "Rigorous";
 #else
   const char* x = getenv("XDG_CONFIG_HOME");
   d = (x && *x ? fs::path(x) : fs::path(homeDir()) / ".config") / "Rigorous";
+#endif
+  if (own && *own) d = own;
 #endif
   std::error_code ec;
   fs::create_directories(d, ec);

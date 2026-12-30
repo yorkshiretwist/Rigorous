@@ -15,7 +15,8 @@
   // EXTRA_* devices a loaded project mentions. DEVS / DEVS_OUT are the ones actually open.
   var ENAB_IN=[],ENAB_OUT=[],AVAIL_IN=[],AVAIL_OUT=[],EXTRA_IN=[],EXTRA_OUT=[],audioDevs=[];
   var project={path:null,dirty:false,loading:false};
-  var scanData={plugins:[],failed:[]};
+  var scanData={plugins:[],failed:[]},plugTags=[];  // plugTags[i]: the tags of scanData.plugins[i]
+  function setScanData(d){scanData={plugins:d.plugins,failed:d.failed};retag()}
   var settings={};
   // preferences live in the app settings file, so they are the same for every project
   var PREF_DEF={centerGuis:true,confirmDelete:true,confirmExit:true,reopenLast:false,autosaveMin:0,snapGrid:false,wireStyle:'curved',chipsHover:false,defaultZoom:100,rememberWinPos:true,autoStartAudio:true,autoReconnect:true,uiScale:100,theme:'dark',colourBlind:false,reduceMotion:false,rescanOnStart:false,recentCount:10,logDays:14};
@@ -1390,18 +1391,19 @@
   function dlgTop(){var a=document.querySelectorAll('.modal.on');return a[a.length-1]}
 
   // plugin scanning
-  var scanUi=null,scanning=false;
+  var scanUi=null,scanning=false,scanWhy='';
   function allScanPaths(cb){
     api.call('scan.defaultPaths').then(function(d){
       var gone=settings.removedDefaults||[],all=d.vst3.map(function(x){return {path:x,format:'vst3'}}).concat(d.clap.map(function(x){return {path:x,format:'clap'}})).concat((d.lv2||[]).map(function(x){return {path:x,format:'lv2'}}));
       cb({defaults:all.filter(function(x){return gone.indexOf(x.path)<0}),extra:(settings.scanPaths||[]).slice()});
     });
   }
-  function startScan(force){
+  // why: for a scan nobody asked for, the reason to show while it runs
+  function startScan(force,why){
     if(scanning)return;
-    scanning=true;
+    scanning=true;scanWhy=why||'';
     allScanPaths(function(p){
-      api.call('scan.start',{paths:p.defaults.map(function(x){return x.path}).concat(p.extra),force:!!force}).catch(function(e){scanning=false;say(e.message);if(scanUi)scanUi.status(e.message)});
+      api.call('scan.start',{paths:p.defaults.map(function(x){return x.path}).concat(p.extra),force:!!force}).catch(function(e){scanning=false;say(e.message);if(scanWhy)notice(e.message);if(scanUi)scanUi.status(e.message)});
     });
     say('Scanning for plugins...');
   }
@@ -1409,9 +1411,11 @@
     if(name==='scan.progress'){
       var t=p.total?Math.round(p.done/p.total*100):0;
       say('Scanning plugins: '+p.done+' of '+p.total);
+      if(scanWhy)notice(scanWhy+': '+p.done+' of '+p.total,true);
       if(scanUi)scanUi.progress(t,p.done+' of '+p.total+(p.current?'  '+baseName(p.current):''));
     }else if(name==='scan.done'){
-      scanning=false;scanData={plugins:p.plugins,failed:p.failed};list();
+      scanning=false;setScanData(p);
+      if(scanWhy)notice('Your plugins now have tags');
       say('Scan finished: '+p.plugins.length+' plugins'+(p.failed.length?', '+p.failed.length+' files failed':''));
       settings.scanned=true;saveSettings();
       if(scanUi)scanUi.done();
@@ -1658,38 +1662,62 @@
   }
 
   // ---------- plugin list ----------
-  var filt='all',query='',ptab='type',favOnly=false;
+  var filt='all',query='',ptab='tag',favOnly=false,tagFilt=[];  // tagFilt: a plugin must have all of these
   function favKey(p){return p.format+'|'+(p.uid||p.path)}
   function isFav(p){return (settings.favourites||[]).indexOf(favKey(p))>-1}
   // most recently added first, no size limit; moving a plugin to the front again de-duplicates it
   function addRecentPlugin(p){var k=favKey(p),r=(settings.recentPlugins||[]).filter(function(x){return x!==k});r.unshift(k);settings.recentPlugins=r;saveSettings();list()}
   function toggleFav(p){var f=settings.favourites=settings.favourites||[],k=favKey(p),i=f.indexOf(k);if(i<0)f.push(k);else f.splice(i,1);saveSettings();list()}
   function dirOf(p){var bs=String.fromCharCode(92),s=String(p.path||'');while(s.length>1&&(s.slice(-1)==='/'||s.slice(-1)===bs))s=s.slice(0,-1);var i=Math.max(s.lastIndexOf(bs),s.lastIndexOf('/'));return i>0?s.slice(0,i):s}
-  // Which group a plugin goes under, for each tab.
+  // The groups a plugin goes under, for each tab: one for each of its tags, none if the tab does not show it.
+  var UNTAGGED='Untagged';
   var GROUPERS={
-    type:function(p){return p.kind==='Effect'?'Effects':'Instruments'},
-    developer:function(p){return (p.vendor||'').trim()||'Unknown developer'},
-    folder:function(p){return dirOf(p)||'Unknown folder'},
-    recent:function(p){return (settings.recentPlugins||[]).indexOf(favKey(p))>-1?'Recently used':null}
+    recent:function(p){return (settings.recentPlugins||[]).indexOf(favKey(p))>-1?['Recently used']:[]},
+    tag:function(p,tags){return tags.length?tags:[UNTAGGED]},
+    developer:function(p){return [(p.vendor||'').trim()||'Unknown developer']},
+    folder:function(p){return [dirOf(p)||'Unknown folder']}
   };
+  // Rows picked with a click, Ctrl+click or Shift+click, to be tagged together (favKeys). anchor: where a Shift+click starts from.
+  var picked=new Set(),anchor='';
+  function showPicked(){document.querySelectorAll('#plist li[data-k]').forEach(function(l){l.classList.toggle('picked',picked.has(l.dataset.k))})}
+  function pickRow(li,e){
+    var k=li.dataset.k,rows=Array.from(document.querySelectorAll('#plist li[data-k]'));
+    var a=rows.findIndex(function(l){return l.dataset.k===anchor}),b=rows.indexOf(li);
+    if(e.shiftKey&&a>-1){
+      if(!(e.ctrlKey||e.metaKey))picked.clear();
+      rows.slice(Math.min(a,b),Math.max(a,b)+1).forEach(function(l){picked.add(l.dataset.k)});
+    }else if(e.ctrlKey||e.metaKey){if(picked.has(k))picked.delete(k);else picked.add(k);anchor=k}
+    else{picked.clear();picked.add(k);anchor=k}
+    showPicked();  // the rows stay as they are, or a double-click would lose its row
+  }
+  function editRow(li,p){
+    var k=favKey(p);
+    if(!picked.has(k)){picked.clear();picked.add(k);anchor=k;showPicked()}
+    openTagEditor(picked.size<2?[p]:scanData.plugins.filter(function(x){return picked.has(favKey(x))}),li);
+  }
+  var TAGICON='<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h5.5l6.5 6.5-5.5 5.5L2 7.5z"/><circle cx="5" cy="5" r=".9"/></svg>';
+  // Whether a plugin passes the format, search, favourites and tag filters.
+  function passes(p,tags){
+    if(filt!=='all'&&p.format!==filt)return false;
+    if(query&&[p.name,p.vendor].concat(tags).join('\n').toLowerCase().indexOf(query)<0)return false;
+    if(favOnly&&!isFav(p))return false;
+    return tagFilt.every(function(t){return tags.indexOf(t)>-1});
+  }
   function syncPane(){
     $('favonly').checked=favOnly;
     document.querySelectorAll('#ptabs button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.t===ptab?'true':'false')});
   }
   function list(){
     var ul=$('plist');ul.innerHTML='';
-    var groups={},names=[];
+    var groups=Object.create(null),names=[],last=ptab==='tag'?/^Untagged$/:/^Unknown /;
     scanData.plugins.forEach(function(p,i){
-      if(filt!=='all'&&p.format!==filt)return;
-      if(query&&(p.name+' '+p.vendor).toLowerCase().indexOf(query)<0)return;
-      if(favOnly&&!isFav(p))return;
-      var g=GROUPERS[ptab](p);
-      if(g===null)return;
-      if(!groups[g]){groups[g]=[];names.push(g)}
-      groups[g].push({p:p,i:i});
+      if(!passes(p,plugTags[i]))return;
+      GROUPERS[ptab](p,plugTags[i]).forEach(function(g){
+        if(!groups[g]){groups[g]=[];names.push(g)}
+        groups[g].push({p:p,i:i});
+      });
     });
-    if(ptab==='type')names.sort(function(a,b){return a==='Instruments'?-1:b==='Instruments'?1:0});
-    else names.sort(function(a,b){return /^Unknown /.test(a)-/^Unknown /.test(b)||a.toLowerCase().localeCompare(b.toLowerCase())});
+    names.sort(function(a,b){return last.test(a)-last.test(b)||a.toLowerCase().localeCompare(b.toLowerCase())});
     names.forEach(function(g){
       var items=groups[g];
       if(ptab==='recent'){var rl=settings.recentPlugins||[];items.sort(function(a,b){return rl.indexOf(favKey(a.p))-rl.indexOf(favKey(b.p))})}
@@ -1704,8 +1732,14 @@
       ul.appendChild(h);
       if(closed)return;
       items.forEach(function(x){
-        var li=document.createElement('li');li.draggable=true;li.title=x.p.name+(x.p.vendor?' — '+x.p.vendor:'')+'\n'+x.p.path;
-        li.innerHTML='<button type="button" class="star" draggable="false"></button><span class="nm"></span><span class="tag f-'+x.p.format+'"></span>';
+        var li=document.createElement('li');li.draggable=true;li.title=x.p.name+(x.p.vendor?' — '+x.p.vendor:'')+(plugTags[x.i].length?'\nTags: '+plugTags[x.i].join(', '):'')+'\n'+x.p.path;
+        li.innerHTML='<button type="button" class="star" draggable="false"></button><span class="nm"></span><button type="button" class="tagbtn" draggable="false" title="Edit tags">'+TAGICON+'</button><span class="tag f-'+x.p.format+'"></span>';
+        li.dataset.k=favKey(x.p);
+        var tb=li.querySelector('.tagbtn');tb.dataset.k=li.dataset.k;tb.setAttribute('aria-label','Edit the tags of '+x.p.name);
+        tb.addEventListener('click',function(e){e.stopPropagation();if(tagPop&&tagPop.at===li)tagPop.close(true);else editRow(li,x.p)});
+        tb.addEventListener('dblclick',function(e){e.stopPropagation()});
+        li.addEventListener('click',function(e){pickRow(li,e)});
+        li.addEventListener('contextmenu',function(e){e.preventDefault();editRow(li,x.p)});
         li.querySelector('.nm').textContent=x.p.name;li.querySelector('.tag').textContent=x.p.format;
         var st=li.querySelector('.star'),fav=isFav(x.p);
         st.textContent=fav?'\u2605':'\u2606';st.classList.toggle('on',fav);st.setAttribute('aria-pressed',fav?'true':'false');
@@ -1718,6 +1752,10 @@
       });
     });
     if(!ul.children.length){var e=document.createElement('li');e.className='grp noop';e.textContent=ptab==='recent'&&!(settings.recentPlugins||[]).length?'No recent plugins yet. Add one to the canvas.':favOnly&&!(settings.favourites||[]).length?'No favourites yet. Click a star next to a plugin.':scanData.plugins.length?'No plugins match':'No plugins yet. Scan for plugins.';ul.appendChild(e)}
+    // a row that is no longer shown must not be tagged with the others without being seen
+    var shown=new Set(Array.from(ul.querySelectorAll('li[data-k]')).map(function(l){return l.dataset.k}));
+    picked.forEach(function(k){if(!shown.has(k))picked.delete(k)});
+    showPicked();
   }
   $('q').addEventListener('input',function(e){query=e.target.value.toLowerCase();list()});
   $('favonly').addEventListener('change',function(e){favOnly=e.target.checked;settings.favOnly=favOnly;saveSettings();list()});
@@ -1725,9 +1763,422 @@
     var b=e.target.closest('button');if(!b)return;ptab=b.dataset.t;settings.pluginTab=ptab;saveSettings();syncPane();list();
   });
   $('chips').addEventListener('click',function(e){
-    var c=e.target.closest('.chip');if(!c)return;filt=c.dataset.f;
-    document.querySelectorAll('#chips .chip').forEach(function(x){x.classList.toggle('on',x===c)});list();
+    var c=e.target.closest('.chip[data-f]');if(!c)return;filt=c.dataset.f;
+    document.querySelectorAll('#chips .chip[data-f]').forEach(function(x){x.classList.toggle('on',x===c)});list();
   });
+  // ---------- filter by tag
+  var tagPop=null;
+  function setTagFilter(tags){
+    tagFilt=tags;
+    var box=$('tagchips');box.innerHTML='';
+    tagFilt.forEach(function(t){
+      var b=document.createElement('button');b.type='button';b.className='chip tagf on';b.textContent=t+' \u00d7';b.title='Remove this filter';b.setAttribute('aria-label','Remove the filter '+t);
+      b.addEventListener('click',function(){setTagFilter(tagFilt.filter(function(x){return x!==t}));$('addTag').focus()});
+      box.appendChild(b);
+    });
+    list();
+    if(tagPop)tagPop.place();
+  }
+  // A small window with a search box and a list of tags, beside the plugin pane. Used by the filter and by the tag editor.
+  // o: {label, placeholder, head: html, at: element it belongs to, back: where the focus goes when it closes,
+  //     rows(typed): [{t, ct, state: true|false|'mixed'|undefined, text}], pick(row), note(rows, typed), drawn(pop)}
+  function openPop(o){
+    if(tagPop)tagPop.close(false);
+    var pop=document.createElement('div'),hot=0,rows=[],top=o.at.getBoundingClientRect().top;
+    pop.className='tagpop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label',o.label);
+    pop.innerHTML=(o.head||'')+'<input type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="tagopts"><ul class="tagopts" id="tagopts" role="listbox" aria-multiselectable="true" aria-label="Tags"></ul><p class="tnote"></p>';
+    var inp=pop.querySelector('input'),ul=pop.querySelector('ul'),note=pop.querySelector('.tnote');
+    inp.placeholder=o.placeholder;inp.setAttribute('aria-label',o.placeholder);inp.maxLength=40;
+    function draw(){
+      var q=inp.value.trim();
+      rows=o.rows(q);
+      hot=Math.max(0,Math.min(hot,rows.length-1));
+      ul.innerHTML='';
+      rows.forEach(function(r,i){
+        var li=document.createElement('li');li.id='tagopt'+i;li.setAttribute('role','option');li.setAttribute('aria-selected',r.state===true?'true':'false');
+        li.innerHTML=(r.state===undefined?'':'<input type="checkbox" tabindex="-1" aria-hidden="true">')+'<span class="nm"></span><span class="ct"></span>';
+        if(r.state!==undefined){var cb=li.querySelector('input');cb.checked=r.state===true;cb.indeterminate=r.state==='mixed'}
+        if(r.state==='mixed')li.setAttribute('aria-label',r.t+', on some of them');
+        li.querySelector('.nm').textContent=r.text||r.t;li.querySelector('.ct').textContent=r.ct===undefined?'':r.ct;
+        li.addEventListener('mousemove',function(){if(hot!==i){hot=i;mark()}});
+        li.addEventListener('click',function(){pick(r)});
+        ul.appendChild(li);
+      });
+      note.textContent=o.note?o.note(rows,q):'';note.hidden=!note.textContent;
+      if(o.drawn)o.drawn(pop);
+      mark();
+    }
+    function mark(){
+      Array.from(ul.children).forEach(function(li,i){li.classList.toggle('hot',i===hot)});
+      if(rows.length)inp.setAttribute('aria-activedescendant','tagopt'+hot);else inp.removeAttribute('aria-activedescendant');
+    }
+    function pick(r){o.pick(r);draw();var i=rows.findIndex(function(x){return x.t===r.t});if(i>-1)hot=i;mark();show()}
+    function show(){var li=ul.children[hot];if(li)li.scrollIntoView({block:'nearest'})}
+    function outside(e){if(!pop.contains(e.target)&&!o.at.contains(e.target))close(false)}
+    function close(focus){
+      if(!tagPop||tagPop.el!==pop)return;
+      document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',place);
+      pop.remove();tagPop=null;if(o.closed)o.closed();if(focus&&o.back)o.back();
+    }
+    // beside the pane if there is room, so that the list stays in view. A row is drawn again when its tags change, so its place is remembered.
+    function place(){
+      if(o.at.isConnected)top=o.at.getBoundingClientRect().top;
+      var s=$('plist').closest('.side').getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight,x=s.right+4,below=x+w>innerWidth-8;
+      if(below)x=innerWidth-w-8;
+      pop.style.left=Math.max(8,x)+'px';pop.style.top=Math.max(8,Math.min(below?top+30:top,innerHeight-h-8))+'px';
+    }
+    inp.addEventListener('input',function(){hot=0;draw()});
+    pop.addEventListener('keydown',function(e){
+      var btn=e.target.tagName==='BUTTON'||e.target.tagName==='A';
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(rows.length){hot=(hot+(e.key==='ArrowDown'?1:rows.length-1))%rows.length;mark();show()}}
+      else if(e.key==='Enter'&&!btn){e.preventDefault();if(rows[hot])pick(rows[hot])}
+      else if(e.key==='Escape'){e.preventDefault();close(true)}
+      else if(e.key==='Tab'){
+        // stays inside: the box and any buttons above the list
+        var f=Array.from(pop.querySelectorAll('button,.tagpop>input')).filter(function(x){return x.getClientRects().length&&!x.disabled}),i=f.indexOf(document.activeElement);
+        e.preventDefault();if(f.length)f[(i+(e.shiftKey?f.length-1:1))%f.length].focus();
+      }
+      e.stopPropagation();  // typing here must not work the canvas
+    });
+    pop.addEventListener('mousedown',function(e){if(e.target!==inp)e.preventDefault()});  // keep the focus in the box
+    document.body.appendChild(pop);
+    tagPop={el:pop,at:o.at,close:close,place:place,draw:draw,clear:function(){inp.value='';hot=0}};
+    draw();place();if(!inp.disabled)inp.focus();else{pop.tabIndex=-1;pop.focus()}
+    document.addEventListener('pointerdown',outside,true);window.addEventListener('resize',place);
+  }
+  function find(t,q){return t.toLowerCase().indexOf(q.toLowerCase())>-1}
+  function openTagFilter(){
+    var btn=$('addTag'),first=tagFilt.slice();  // chosen tags are on top, but only from the next time it opens: rows must not move under the mouse
+    btn.setAttribute('aria-expanded','true');
+    openPop({label:'Filter by tag',placeholder:'Find a tag',at:btn,back:function(){btn.focus()},closed:function(){btn.setAttribute('aria-expanded','false')},
+      rows:function(q){
+        var count=new Map();
+        tagFilt.forEach(function(t){count.set(t,0)});
+        scanData.plugins.forEach(function(p,i){
+          if(passes(p,plugTags[i])&&GROUPERS[ptab](p,plugTags[i]).length)plugTags[i].forEach(function(t){count.set(t,(count.get(t)||0)+1)});
+        });
+        return Array.from(count.keys()).filter(function(t){return find(t,q)}).sort(function(a,b){return (first.indexOf(b)>-1)-(first.indexOf(a)>-1)||a.toLowerCase().localeCompare(b.toLowerCase())})
+          .map(function(t){return {t:t,ct:count.get(t),state:tagFilt.indexOf(t)>-1}});
+      },
+      pick:function(r){setTagFilter(r.state?tagFilt.filter(function(x){return x!==r.t}):tagFilt.concat(r.t))},
+      note:function(rows,q){return rows.length?'Choosing two tags shows plugins that have both.':q?'No tag matches.':'No plugins to filter.'}});
+  }
+  $('addTag').addEventListener('click',function(){if(tagPop&&tagPop.at===this)tagPop.close(true);else openTagFilter()});
+
+  // ---------- edit tags
+  // tagFile: what is in the tag file and where it is. While it cannot be used (why says so), automatic tags still work.
+  var tagFile={data:PluginTags.emptyFile(),stamp:'',dir:'',file:'',isDefault:true,fallback:false,usable:false,why:'',loaded:false};
+  function tagEntries(){return PluginTags.entryFinder(tagFile.data.plugins)}
+  function retag(){
+    var find=tagEntries();
+    plugTags=scanData.plugins.map(function(p){return PluginTags.tagsFor(p,find(p))});
+    list();
+    if(tagPop){tagPop.draw();tagPop.place()}
+    if(tagWin)tagWin.draw();
+  }
+  // Takes over what the main process found. If the file cannot be read now but could before, the tags stay as they were.
+  function takeTagFile(r){
+    var same=tagFile.loaded&&r.file===tagFile.file,data=same?tagFile.data:PluginTags.emptyFile(),stamp='',why='',st=r.status;
+    if(st==='gone'&&same)st='new';  // it went while Rigorous was running, so nothing is lost: the next change writes it again
+    if(st==='ok'){
+      var f=PluginTags.parseFile(r.text);stamp=r.stamp;
+      if(f.data)data=f.data;
+      else why=f.error==='newer'?'Your tag file was saved by a newer version of Rigorous, so tags cannot be changed here.':'Your tag file is damaged, so tags cannot be changed. It has been left as it is: '+r.file;
+    }
+    else if(st==='missing')why='The folder for your tags is not available, so tags cannot be changed: '+r.dir;
+    else if(st==='gone')why='Your tag file is no longer in its folder, so tags cannot be changed: '+r.dir;
+    else if(st==='error')why='Your tag file cannot be read ('+r.error+'), so tags cannot be changed: '+r.file;
+    if(why&&why!==tagFile.why)notice(why);
+    tagFile={data:data,stamp:stamp,dir:r.dir,file:r.file,isDefault:r.isDefault,fallback:r.fallback,usable:!why,why:why,loaded:same||!why,status:r.status};
+    if(st==='ok'&&settings.tagFileLast!==r.file){settings.tagFileLast=r.file;saveSettings()}
+    retag();
+  }
+  // One thing at a time, so that a change is never made to tags that are about to be replaced.
+  var tagWork=Promise.resolve();
+  function tagJob(job){var r=tagWork.then(job);tagWork=r.catch(function(){});return r}
+  function loadTagFile(){
+    return tagJob(function(){
+      return host.loadTags({folder:settings.tagFolder||'',last:settings.tagFileLast||''}).then(function(r){
+        if(r.file===tagFile.file&&r.status===tagFile.status&&r.stamp===tagFile.stamp)return;  // nothing new: drawing the list again would lose the click that gave the focus
+        takeTagFile(r);
+      });
+    }).catch(function(e){tagFile.why='Your tags could not be read: '+e.message;notice(tagFile.why)});
+  }
+  // Resolves to whether it worked. change(data) returns the changed data. If another computer saved first, its version is taken and the change is made to that.
+  function changeTags(change){
+    return tagJob(function(){
+      function go(tries){
+        if(!tagFile.usable)throw new Error(tagFile.why);
+        var next=change(tagFile.data),text=PluginTags.fileText(next);
+        if(text===PluginTags.fileText(tagFile.data))return true;
+        return host.saveTags(tagFile.dir,tagFile.stamp,text).then(function(r){
+          if(r.failed)throw new Error('Your tags could not be saved: '+r.error);
+          if(r.conflict){
+            if(!tries)throw new Error('Your tags could not be saved: the file keeps changing.');
+            takeTagFile(Object.assign({dir:tagFile.dir,file:tagFile.file,isDefault:tagFile.isDefault,fallback:tagFile.fallback},r));
+            return go(tries-1);
+          }
+          tagFile.data=next;tagFile.stamp=r.stamp;tagFile.status='ok';
+          if(settings.tagFileLast!==tagFile.file){settings.tagFileLast=tagFile.file;saveSettings()}
+          retag();
+          return true;
+        });
+      }
+      return go(3);
+    }).catch(function(e){notice(e.message);if(tagWin)tagWin.say(e.message);return false});
+  }
+  function giveTag(ps,t,on){return changeTags(function(d){return PluginTags.setTag(d,ps,t,on)})}
+  // the folder may be shared with another computer
+  window.addEventListener('focus',function(){if(tagFile.file)loadTagFile()});
+
+  // Makes a folder the one for the tag file ('' for the default one), taking the tags along. Resolves to true if it was changed.
+  function setTagFolder(folder){
+    return tagJob(function(){return host.inspectTags(folder)}).then(function(r){
+      if(r.file===tagFile.file&&tagFile.usable&&r.isDefault===tagFile.isDefault)return false;
+      var there=null;
+      if(r.status==='missing'||!r.writable)return sorry('Rigorous cannot save files in this folder. Choose another one.',r.dir);
+      if(r.status==='error')return sorry('The tag file in this folder cannot be read.',r.file);
+      if(r.status==='ok'){
+        var f=PluginTags.parseFile(r.text);
+        if(f.error)return sorry(f.error==='newer'?'This folder has a tag file saved by a newer version of Rigorous.':'This folder has a file called plugin-tags.json that is damaged or is not a tag file. Move it away first.',r.file);
+        there=f.data;
+      }
+      function use(data){
+        var text=data&&PluginTags.fileText(data);
+        return tagJob(function(){
+          return (text&&text!==r.text?host.saveTags(r.dir,r.stamp,text):Promise.resolve({stamp:r.stamp})).then(function(s){
+            if(s.failed||s.conflict)throw new Error('The tag file could not be saved in '+r.dir+(s.error?': '+s.error:'. Try again.'));
+            if(folder)settings.tagFolder=folder;else delete settings.tagFolder;
+            if(s.stamp)settings.tagFileLast=r.file;else delete settings.tagFileLast;
+            saveSettings();
+            takeTagFile({status:s.stamp?'ok':'new',text:text||r.text,stamp:s.stamp,dir:r.dir,file:r.file,isDefault:r.isDefault,fallback:r.fallback});
+            return true;
+          });
+        }).catch(function(e){return sorry(e.message,'')});
+      }
+      var mine=tagFile.data.plugins.length||tagFile.data.tags.length;
+      if(!there)return use(mine?tagFile.data:null);
+      if(!mine||r.file===tagFile.file)return use(null);
+      return new Promise(function(done){
+        var d=dialog('Tags already in this folder',480,'<p style="margin:0">This folder already has a tag file, with tags for '+there.plugins.length+' plugin'+(there.plugins.length===1?'':'s')+'. You have tags for '+tagFile.data.plugins.length+' here.</p><p class="mute" style="font-size:12px;margin:10px 0 0">Merging keeps both. Where they disagree about a plugin, the tags you have here win.</p>',[
+          {label:'Cancel'},
+          {label:'Use the tags in the folder',action:function(){answer=null;finish()}},
+          {label:'Merge',primary:true,action:function(){answer=PluginTags.merge(there,tagFile.data);finish()}}]),answer;
+        d.foot.firstChild.style.marginRight='auto';
+        function finish(){d.onclose=null;d.close();use(answer).then(done)}
+        d.onclose=function(){done(false)};
+      });
+    });
+    function sorry(text,where){dialog('Plugin tags',480,'<p style="margin:0">'+escapeHtml(text)+'</p>'+(where?'<p class="mute mono" style="font-size:12px;margin:10px 0 0;word-break:break-all">'+escapeHtml(where)+'</p>':''),[{label:'Close',primary:true}]);return false}
+  }
+
+  // ---------- the Plugin tags window
+  var tagWin=null;  // {draw, say} while it is open
+  function count(n,one,many){return n+' '+(n===1?one:many||one+'s')}
+  function openTags(){
+    if(tagWin)return;
+    var q='',edit=null,said='';  // edit: the tag being renamed, or '' for a new one
+    var d=dialog('Plugin tags',720,'<div class="tagbar"><input type="search" id="twq" placeholder="Find a tag" aria-label="Find a tag"><button class="btn" id="twNew">New tag</button></div><div class="tagscroll"><table class="ttable"><thead><tr><th>Tag</th><th class="num">Plugins</th><th class="num">Added or imported</th><th></th></tr></thead><tbody></tbody></table></div><p class="twsay" role="status" hidden></p><p class="mute twnote"></p>',[
+      {label:'Import...',id:'imp',action:importFile},{label:'Export...',id:'exp',action:exportFile},{label:'Import from REAPER...',id:'reaper',action:importReaper},{label:'Import from OwlPlug...',id:'owl',action:importOwl},{label:'Close',primary:true}]);
+    var tb=d.body.querySelector('tbody'),btns=Array.from(d.foot.children);
+    btns[btns.length-1].style.marginLeft='auto';d.foot.style.justifyContent='flex-start';d.foot.style.flexWrap='wrap';
+    function tell(m){said=m||'';var p=d.body.querySelector('.twsay');p.textContent=said;p.hidden=!said}
+    function draw(){
+      var all=PluginTags.allTags(tagFile.data),find1=tagEntries(),n=new Map(),mine=new Map(),none=0,field=tb.querySelector('input'),typed=field&&field.value;
+      function up(m,t){t=t.toLowerCase();m.set(t,(m.get(t)||0)+1)}
+      scanData.plugins.forEach(function(p,i){
+        var e=find1(p)||{};
+        if(!plugTags[i].length)none++;
+        plugTags[i].forEach(function(t){up(n,t);if(PluginTags.has(e.add,t)||PluginTags.has(e.imported,t))up(mine,t)});
+      });
+      tb.innerHTML='';
+      if(edit==='')tb.appendChild(editRow1(''));
+      all.filter(function(t){return find(t,q)}).forEach(function(t){
+        if(t===edit){tb.appendChild(editRow1(t));return}
+        var tr=document.createElement('tr'),k=t.toLowerCase(),own=!PluginTags.has(PluginTags.STANDARD,t);
+        tr.innerHTML='<td class="nm"></td><td class="num">'+(n.get(k)||0)+'</td><td class="num">'+(mine.get(k)||'\u2013')+'</td><td class="acts"></td>';
+        tr.firstChild.textContent=t;
+        var a=tr.lastChild;
+        if(!own)a.innerHTML='<span class="mute" title="Built-in tags cannot be renamed or deleted, because Rigorous gives them to plugins by itself">Built in</span>';
+        else [['Rename',function(){edit=t;draw();focusEdit()}],['Merge into...',function(){mergeTag(t)}],['Delete',function(){removeTag(t)}]].forEach(function(x){
+          var b=document.createElement('button');b.className='btn'+(x[0]==='Delete'?' danger':'');b.textContent=x[0];b.disabled=!tagFile.usable;b.setAttribute('aria-label',x[0].replace('...','')+' '+t);b.addEventListener('click',function(){tell('');x[1]()});a.appendChild(b);
+        });
+        tb.appendChild(tr);
+      });
+      if(!tb.children.length)tb.innerHTML='<tr><td colspan="4" class="mute">No tag matches.</td></tr>';
+      if(typed!==undefined&&tb.querySelector('input')&&edit!==null){tb.querySelector('input').value=typed;focusEdit()}
+      $('twNew').disabled=!tagFile.usable;
+      btns.forEach(function(b){if(/^Import/.test(b.textContent))b.disabled=!tagFile.usable});
+      d.body.querySelector('.twnote').textContent=(none?count(none,'plugin has','plugins have')+' no tag. ':'')+(tagFile.usable?'Your tags are saved in '+tagFile.file:tagFile.why);
+    }
+    function focusEdit(){var i=tb.querySelector('input');if(i)i.focus()}
+    function editRow1(t){
+      var tr=document.createElement('tr');tr.className='ed';
+      tr.innerHTML='<td colspan="3"><input type="text" maxlength="40"></td><td class="acts on"><button class="btn">Save</button><button class="btn">Cancel</button></td>';
+      var i=tr.querySelector('input'),b=tr.querySelectorAll('button');i.value=t;i.setAttribute('aria-label',t?'New name for '+t:'Name of the new tag');i.placeholder=t?'':'Name of the new tag';
+      function stop(){edit=null;draw();$('twq').focus()}
+      function save(){
+        var to=PluginTags.cleanTag(i.value),there=PluginTags.allTags(tagFile.data).find(function(x){return PluginTags.same(x,to)});
+        if(!to){tell(i.value.trim()?'This cannot be the name of a tag.':'Type a name first.');return}
+        if(to===t){stop();return}
+        if(there&&there!==t){
+          if(!t){tell('There is already a tag called '+there+'.');return}
+          ask('Merge tags','There is already a tag called '+there+'. Merge '+t+' into it?','Merge',function(){edit=null;rename(t,there)});return;
+        }
+        edit=null;
+        if(t)rename(t,to);
+        else changeTags(function(x){return PluginTags.addTag(x,to)}).then(function(ok){if(ok)tell('Added '+to+'. Right-click plugins in the list to give it to them.');draw();$('twq').focus()});
+      }
+      b[0].addEventListener('click',save);b[1].addEventListener('click',function(){tell('');stop()});
+      i.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();save()}else if(e.key==='Escape'){tell('');stop()}else return;e.stopPropagation()});
+      return tr;
+    }
+    function rename(t,to){
+      var merged=PluginTags.has(PluginTags.allTags(tagFile.data),to)&&!PluginTags.same(t,to);
+      changeTags(function(x){return PluginTags.renameTag(x,t,to)}).then(function(ok){
+        if(ok){setTagFilter(tagFilt.map(function(f){return PluginTags.same(f,t)?to:f}).filter(function(f,i,a){return a.indexOf(f)===i}));tell(merged?t+' is now part of '+to+'.':'Renamed '+t+' to '+to+'.')}
+        draw();if($('twq'))$('twq').focus();
+      });
+    }
+    function mergeTag(t){
+      var m=dialog('Merge '+t,400,'<label class="mergeinto">Merge into <select></select></label><p class="mute" style="font-size:12px;margin:12px 0 0">Plugins with '+escapeHtml(t)+' get this tag instead.</p>',[{label:'Cancel'},{label:'Merge',primary:true,action:function(){var to=m.body.querySelector('select').value;m.close();rename(t,to)}}]);
+      PluginTags.allTags(tagFile.data).forEach(function(x){if(x!==t){var o=document.createElement('option');o.textContent=o.value=x;m.body.querySelector('select').appendChild(o)}});
+      m.body.querySelector('select').focus();
+    }
+    function removeTag(t){
+      var used=tagFile.data.plugins.filter(function(e){return PluginTags.has(e.add,t)||PluginTags.has(e.imported,t)}).length;
+      function go(){changeTags(function(x){return PluginTags.deleteTag(x,t)}).then(function(ok){if(ok){setTagFilter(tagFilt.filter(function(f){return !PluginTags.same(f,t)}));tell('Deleted '+t+'.')}draw();if($('twq'))$('twq').focus()})}
+      if(used)ask('Delete '+t,'This takes '+t+' off '+count(used,'plugin')+', including any that are not on this computer. It cannot be undone.','Delete',go);else go();
+    }
+    function ask(title,text,yes,action){
+      var a=dialog(title,440,'<p style="margin:0">'+escapeHtml(text)+'</p>',[{label:'Cancel'},{label:yes,primary:true,action:function(){a.close();action()}}]);
+      a.foot.lastChild.focus();
+    }
+
+    // ----- export and import
+    function exportFile(){
+      host.exportTags(PluginTags.fileText(tagFile.data)).then(function(f){if(f)tell('Your tags were exported to '+f)}).catch(function(e){tell('The tags could not be exported: '+plain(e))});
+    }
+    function plain(e){return String(e.message||e).replace(/^Error invoking remote method '[^']*': (Error: )?/,'')}
+    function importFile(){host.pickTags().then(function(f){if(f)readFile(f)}).catch(function(e){tell('The file could not be read: '+plain(e))})}
+    // Either kind of JSON file is taken, whichever button was used.
+    function readFile(f){
+      var o=TagImport.readOwlPlug(f.text);
+      if(o){fromProgram('OwlPlug','labels',o);return}
+      var r=PluginTags.parseFile(f.text);
+      if(r.error){tell(r.error==='newer'?'This file was saved by a newer version of Rigorous.':'This is not a tag file from Rigorous or a JSON export from OwlPlug: '+f.file);return}
+      var there=r.data,find1=PluginTags.entryFinder(there.plugins),here=scanData.plugins.filter(function(p){return find1(p)}).length;
+      if(!there.plugins.length&&!there.tags.length){tell('There are no tags in this file.');return}
+      var m=dialog('Import tags',520,'<p style="margin:0">This file has tags saved by Rigorous.</p>'+sums([[there.plugins.length,'plugins have tags in the file'],[here,'plugins here will use them']])+'<p class="mute" style="font-size:12px;margin:12px 0 0">Your own tags are kept. Where the two disagree about a tag, the file wins.</p>',[{label:'Cancel'},{label:'Import tags',primary:true,action:function(){
+        m.close();changeTags(function(x){return PluginTags.merge(x,there)}).then(function(ok){if(ok)tell('The tags were imported.')});
+      }}]);
+      m.foot.lastChild.focus();
+    }
+    function sums(rows){return '<div class="sum">'+rows.map(function(r){return '<b>'+r[0]+'</b><span>'+r[1]+'</span>'}).join('')+'</div>'}
+    function importOwl(){
+      var m=dialog('Import tags from OwlPlug',520,'<p style="margin:0">Save your plugin list from OwlPlug first:</p><ol class="steps"><li>Open Plugins in OwlPlug and choose Export.</li><li>Change CSV to JSON. The CSV file has no labels.</li><li>Save the file, then choose it here.</li></ol><p class="mute" style="font-size:12px;margin:0">Labels need OwlPlug 2.2.0 or later.</p>',[{label:'Cancel'},{label:'Choose file...',primary:true,action:function(){m.close();importFile()}}]);
+      m.foot.lastChild.focus();
+    }
+    function importReaper(){
+      function got(f){
+        if(!f)return;
+        var e=TagImport.readReaper(f);
+        if(!e||!e.length){tell('There are no plugin categories in this file: '+f.file);return}
+        fromProgram('REAPER','categories',e);
+      }
+      function bad(e){tell('REAPER\u2019s categories could not be read: '+plain(e))}
+      host.reaperTags().then(function(f){
+        if(f){got(f);return}
+        var m=dialog('Import tags from REAPER',480,'<p style="margin:0">REAPER\u2019s plugin categories were not found on this computer. If you use a portable REAPER, choose the file reaper-fxtags.ini in its folder.</p>',[{label:'Cancel'},{label:'Choose file...',primary:true,action:function(){m.close();host.pickReaperTags().then(function(x){if(x===null)return;got(x)}).catch(bad)}}]);
+        m.foot.lastChild.focus();
+      }).catch(bad);
+    }
+    // Shows what was found and lets the user choose, before anything is saved. word: what the program calls its tags.
+    function fromProgram(name,word,entries){
+      if(!entries.length){tell('No plugin has a label in this file. Labels need OwlPlug 2.2.0 or later.');return}
+      var r=TagImport.match(entries,scanData.plugins),tags=TagImport.tagList(r.hits),find1=tagEntries(),favs=r.hits.filter(function(h){return h.fav&&!isFav(h.p)}).map(function(h){return h.p});
+      var untagged=r.hits.filter(function(h){return TagImport.bare(h.p,find1(h.p))}).length;
+      if(!r.hits.length){tell(name+' has '+word+', but none are for plugins in Rigorous.');return}
+      var m=dialog('Import tags from '+name,560,'<p style="margin:0">'+name+' has '+word+' for plugins you also have in Rigorous.</p>'+
+        sums([[r.hits.length,'plugins matched'],[untagged,'of them have no tag in Rigorous yet, or only Instrument']].concat(r.skipped?[[r.skipped,name+' entries skipped: plugin not found here']]:[]))+
+        '<label class="ck"><input type="checkbox" id="tiBare"'+(name==='REAPER'?' checked':'')+'> Only add tags to plugins that have none, or only Instrument</label>'+
+        (favs.length?'<label class="ck"><input type="checkbox" id="tiFav" checked> Make '+count(favs.length,'plugin')+' with the label Favorite a favourite</label>':'')+
+        (tags.length?'<p class="mute" style="font-size:12px;margin:14px 0 4px">Tags to import</p><div class="titags"></div>':'')+
+        '<p class="mute" style="font-size:12px;margin:12px 0 0">Nothing is taken away, and tags you removed stay removed.</p>',[{label:'Cancel'},{label:'Import',primary:true,action:go}]);
+      var box=m.body.querySelector('.titags'),ok=m.foot.lastChild;
+      tags.forEach(function(t){
+        var l=document.createElement('label');l.className='ck';l.innerHTML='<input type="checkbox"> <span></span> <span class="mute"></span>';
+        l.firstChild.checked=!t.odd;l.firstChild.dataset.t=t.t;l.children[1].textContent=t.t;l.children[2].textContent=t.n;box.appendChild(l);
+      });
+      function opts(){return {bareOnly:$('tiBare').checked,skip:Array.from(m.body.querySelectorAll('.titags input:not(:checked)')).map(function(x){return x.dataset.t})}}
+      function wantFav(){return favs.length&&$('tiFav').checked}
+      function sum(){
+        var n=TagImport.apply(tagFile.data,r.hits,opts()).count;
+        ok.textContent=n?'Import tags for '+count(n,'plugin'):wantFav()?'Add '+count(favs.length,'favourite'):'Nothing new to import';ok.disabled=!n&&!wantFav();
+      }
+      function go(){
+        var o=opts(),n=0,f=wantFav()?favs:[];m.close();
+        changeTags(function(x){var a=TagImport.apply(x,r.hits,o);n=a.count;return a.data}).then(function(done){
+          if(!done)return;
+          if(f.length){settings.favourites=(settings.favourites||[]).concat(f.filter(function(p){return !isFav(p)}).map(favKey));saveSettings();list()}
+          tell([n?'Added tags to '+count(n,'plugin')+'.':'',f.length?'Added '+count(f.length,'favourite')+'.':''].join(' ').trim());
+        });
+      }
+      m.body.addEventListener('change',sum);sum();if(!ok.disabled)ok.focus();
+    }
+
+    $('twq').addEventListener('input',function(){q=this.value.trim();edit=null;draw()});
+    $('twNew').addEventListener('click',function(){tell('');edit='';draw();d.body.querySelector('.tagscroll').scrollTop=0;focusEdit()});
+    tagWin={draw:draw,say:tell,read:readFile};
+    d.onclose=function(){tagWin=null};
+    draw();$('twq').focus();
+  }
+
+  // The editor for one plugin (its tags as chips) or several (a list with ticks). at: the row it was opened from.
+  function openTagEditor(ps,at){
+    var one=ps.length===1?ps[0]:null,where=favKey(ps[0]);
+    var head=one?'<h4></h4><p class="tsub"></p><div class="tagset"></div><p class="tgone" hidden></p>':'<h4></h4><p class="tsub">A dash means only some of them have the tag.</p>';
+    function tagsOf(p){return PluginTags.tagsFor(p,tagEntries()(p))}
+    var first=new Set();ps.forEach(function(p){tagsOf(p).forEach(function(t){first.add(t)})});  // on top; fixed, so rows do not move under the mouse
+    openPop({label:'Edit tags',placeholder:one?'Add a tag':'Find or create a tag',head:head,at:at,
+      back:function(){var b=Array.from(document.querySelectorAll('#plist .tagbtn')).find(function(x){return x.dataset.k===where});(b||$('q')).focus()},
+      rows:function(q){
+        if(!tagFile.usable)return [];
+        var count=new Map(),all=PluginTags.allTags(tagFile.data);
+        ps.forEach(function(p){tagsOf(p).forEach(function(t){count.set(t,(count.get(t)||0)+1)})});
+        var rows=all.filter(function(t){return find(t,q)&&!(one&&count.get(t))}).map(function(t){var n=count.get(t)||0;return one?{t:t}:{t:t,state:n===ps.length?true:n?'mixed':false}});
+        // the ones they have come first
+        if(!one)rows.sort(function(a,b){return (first.has(b.t)?1:0)-(first.has(a.t)?1:0)});
+        var fresh=PluginTags.cleanTag(q);
+        if(fresh&&!PluginTags.has(all,fresh))rows.push({t:fresh,text:'Create \u201c'+fresh+'\u201d',state:one?undefined:false,fresh:true});
+        return rows;
+      },
+      pick:function(r){
+        if(one||r.fresh)tagPop.clear();
+        giveTag(ps,r.t,r.state!==true);
+      },
+      note:function(rows,q){return tagFile.usable?(!rows.length&&q?(one&&PluginTags.has(tagsOf(one),q)?'It has this tag already.':'This cannot be a tag.'):''):tagFile.why+' You can choose another folder in Preferences.'},
+      drawn:function(pop){
+        pop.querySelector('h4').textContent=one?one.name:ps.length+' plugins selected';
+        pop.querySelector('.tagpop>input').hidden=pop.querySelector('.tagpop>input').disabled=!tagFile.usable;
+        if(!one)return;
+        pop.querySelector('.tsub').textContent=one.vendor||'Unknown developer';
+        var e=tagEntries()(one)||{},box=pop.querySelector('.tagset'),gone=pop.querySelector('.tgone');box.innerHTML='';
+        tagsOf(one).forEach(function(t){
+          var own=PluginTags.has(e.add,t)||PluginTags.has(e.imported,t),s=document.createElement('span');s.className='tg'+(own?'':' auto');s.title=PluginTags.has(e.add,t)?'Added by you':own?'Imported':'Automatic';
+          s.innerHTML='<span></span><button type="button">\u00d7</button>';s.firstChild.textContent=t;
+          var b=s.lastChild;b.setAttribute('aria-label','Remove '+t);b.disabled=!tagFile.usable;b.addEventListener('click',function(){giveTag(ps,t,false).then(focusBox)});
+          box.appendChild(s);
+        });
+        gone.hidden=!(e.remove||[]).length;gone.innerHTML='';
+        (e.remove||[]).forEach(function(t,i){
+          gone.appendChild(document.createTextNode((i?' ':'Removed: ')+t+' '));
+          var b=document.createElement('button');b.type='button';b.className='linkbtn';b.textContent='Put back';b.setAttribute('aria-label','Put back '+t);b.disabled=!tagFile.usable;
+          b.addEventListener('click',function(){giveTag(ps,t,true).then(focusBox)});gone.appendChild(b);
+        });
+      }});
+    function focusBox(){var i=tagPop&&tagPop.el.querySelector('.tagpop>input');if(i&&!i.disabled)i.focus()}
+  }
   var cvEl=$('canvas');
   cvEl.addEventListener('dragover',function(e){if(e.dataTransfer.types.indexOf('text/plain')>-1){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
   cvEl.addEventListener('drop',function(e){
@@ -1900,13 +2351,13 @@
   // ---------- menus and toolbar ----------
   var MENUS=[
     {label:'File',items:[{t:'New project',k:'new',kbd:'Ctrl+N'},{t:'Open...',k:'open',kbd:'Ctrl+O'},{t:'Save',k:'save',kbd:'Ctrl+S'},{t:'Save as...',k:'saveas',kbd:'Ctrl+Shift+S'},{sep:1},{t:'Recent files',recent:1},{sep:1},{t:'Exit',k:'exit'}]},
-    {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'},{sep:1},{t:'MIDI triggers...',k:'triggers'},{t:'Performance...',k:'perf'},{sep:1},{t:'Preferences...',k:'prefs'}]},
+    {label:'View',items:[{t:'Auto layout',k:'autolayout'},{t:'Zoom to fit',k:'zoomfit'},{sep:1},{t:'MIDI triggers...',k:'triggers'},{t:'Performance...',k:'perf'},{sep:1},{t:'Plugin tags...',k:'tags'},{t:'Preferences...',k:'prefs'}]},
     {label:'Engine',items:[{t:'Audio and MIDI settings...',k:'settings'},{t:'Scan for plugins...',k:'scan'},{sep:1},{t:'Close all plugin windows',k:'closeall'},{t:'Panic (all notes off)',k:'panic'}]},
     {label:'Help',items:[{t:'Documentation',k:'docs'},{t:'GitHub repository',k:'repo'},{sep:1},{t:'View engine log...',k:'log'},{sep:1},{t:'About Rigorous',k:'about'}]}];
   function runCmd(k){
     if(k==='new')newProject();else if(k==='open')openProject();else if(k==='save')doSave(false);else if(k==='saveas')doSave(true);
     else if(k==='exit')window.close();else if(k==='autolayout')autoLayout();else if(k==='zoomfit'){if(window.phFitAll)window.phFitAll()}
-    else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='prefs')openPrefs();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
+    else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='tags')openTags();else if(k==='prefs')openPrefs();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
     else if(k==='panic'){api.call('engine.panic').then(function(){say('All notes off sent to every plugin')}).catch(function(e){say(e.message)})}
     else if(k==='about')aboutDlg();else if(k==='log')openLog();else if(k==='docs')host.openExternal('docs');else if(k==='repo')host.openExternal('repo');
   }
@@ -1946,7 +2397,8 @@
       {k:'defaultZoom',label:'Default zoom for a new project',opts:[[50,'50%'],[75,'75%'],[100,'100%'],[125,'125%'],[150,'150%']]}]},
     {title:'Plugins and windows',items:[
       {k:'centerGuis',label:'Open windows from an Open GUI trigger centred and full screen',note:'Plugin windows opened by a MIDI trigger appear centred on the monitor Rigorous is on, and full screen when the plugin lets its window be resized.'},
-      {k:'rememberWinPos',label:'Remember plugin window positions'}]},
+      {k:'rememberWinPos',label:'Remember plugin window positions'},
+      {k:'tagFolder',label:'Folder for the plugin tag file',folder:true,note:'Your tags are saved here as plugin-tags.json. Pick a folder that is backed up or shared to keep them safe or to use them on another computer. The default is the folder Rigorous is in.'}]},
     {title:'MIDI and audio',items:[
       {k:'autoStartAudio',label:'Start audio when Rigorous starts'},
       {k:'autoReconnect',label:'Reconnect audio and MIDI devices automatically when they come back',note:'For a device that is unplugged, or drops out for a moment, while Rigorous is running.'}]},
@@ -1973,11 +2425,22 @@
   function openPrefs(){
     var h='<div class="prefs">'+PREFS.map(function(g){return '<h3>'+g.title+'</h3>'+g.items.map(function(p){
       var note=p.note?'<div class="mute">'+escapeHtml(p.note)+'</div>':'';
+      if(p.folder)return '<div class="pref tagdir"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><div class="dirrow"><input type="text" id="pf_'+p.k+'" readonly><button class="btn" id="tdPick">Choose...</button><button class="btn" id="tdDef">Use default</button></div><div class="status-warn" id="tdWarn" hidden></div>'+note+'</div>';
       if(p.opts)return '<div class="pref sel"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><select id="pf_'+p.k+'" data-pk="'+p.k+'">'+p.opts.map(function(o){return '<option value="'+o[0]+'"'+(String(pref(p.k))===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+note+'</div>';
       return '<div class="pref"><label><input type="checkbox" data-pk="'+p.k+'"'+(pref(p.k)?' checked':'')+'> '+escapeHtml(p.label)+'</label>'+note+'</div>'}).join('')}).join('')+'</div>';
     var d=dialog('Preferences',620,h,[{label:'Reset all preferences',id:'reset',action:function(dd){
-      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});saveSettings();applyVisual();sendOptions();ensureIo();drawWires();dd.close();openPrefs();say('Preferences reset to their defaults')}},{label:'Close',primary:true}]);
+      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});saveSettings();applyVisual();sendOptions();ensureIo();drawWires();dd.close();
+      (settings.tagFolder?setTagFolder(''):Promise.resolve()).then(function(){openPrefs();say('Preferences reset to their defaults')})}},{label:'Close',primary:true}]);
     d.foot.firstChild.style.marginRight='auto';
+    function folderRow(){
+      $('pf_tagFolder').value=$('pf_tagFolder').title=tagFile.dir;$('tdDef').disabled=tagFile.isDefault;
+      var w=tagFile.why||(tagFile.fallback?'Files cannot be saved in the folder Rigorous is in, so your tags are kept in its data folder.':'');
+      $('tdWarn').textContent=w;$('tdWarn').hidden=!w;
+    }
+    function toFolder(f){setTagFolder(f).then(function(){if($('pf_tagFolder'))folderRow()})}
+    folderRow();
+    $('tdPick').addEventListener('click',function(){host.pickFolder().then(function(f){if(f)toFolder(f)})});
+    $('tdDef').addEventListener('click',function(){toFolder('')});
     function changed(i){
       var k=i.dataset.pk,v=i.type==='checkbox'?i.checked:(typeof PREF_DEF[k]==='number'?+i.value:i.value);
       settings[k]=v;saveSettings();applyVisual();
@@ -2171,10 +2634,10 @@
   function boot(){
     say('Starting the audio engine...');
     api.ready().then(function(){return host.getSettings()}).then(function(s){
-      settings=s||{};applyVisual();sendOptions();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'type';favOnly=!!settings.favOnly;syncPane();
+      settings=s||{};applyVisual();sendOptions();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'tag';favOnly=!!settings.favOnly;syncPane();loadTagFile();
       return api.call('engine.info').then(function(i){engineInfo=i;var lc=$('chipLv2');if(lc&&i.lv2)lc.hidden=false}).then(function(){return api.call('scan.list')});
     }).then(function(d){
-      scanData=d;list();
+      setScanData(d);
       return api.call('audio.devices').then(function(a){audioDevs=a});  // before audio starts: see refreshDevices
     }).then(function(){
       var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
@@ -2203,12 +2666,14 @@
         if(!offered&&pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not reopen '+baseName(last))});
       });
       if(!scanData.plugins.length&&!settings.scanned){openScan();startScan(false)}
+      // saved by a version that did not read categories: the tags need them (this happens once after updating)
+      else if(scanData.plugins.some(function(p){return !p.cats}))startScan(false,'Checking your plugins once, to tag them');
       else if(pref('rescanOnStart'))startScan(false);
       else say('Ready. '+scanData.plugins.length+' plugins known.'+(engineInfo.pluginWindows?'':' Plugin windows are not available on this system yet: use the parameter list in the side panel.'));
       });
     }).catch(function(e){say('Start-up problem: '+e.message)});
   }
-  window.__rigorous={openPerf:function(){openPerf()},dispatch:dispatchMidi,serialize:serialize,loadProject:loadProject,monitors:function(){return mons},nodes:function(){return nodes},counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};
+  window.__rigorous={openTags:function(){openTags()},openPrefs:function(){openPrefs()},setTagFolder:setTagFolder,openPerf:function(){openPerf()},dispatch:dispatchMidi,serialize:serialize,loadProject:loadProject,monitors:function(){return mons},nodes:function(){return nodes},counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};
   boot();
   // ---------- auto layout ----------
   function estH(n){return 34+Math.max(n.ins.length,n.outs.length)*28+(n.f?30:6)}
