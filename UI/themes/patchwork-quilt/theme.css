@@ -1,5 +1,6 @@
-@font-face{font-family:'Delius';font-weight:400;src:url(delius-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-:root[data-skin]{--bg:#e8dcc4;--panel:#f3ead6;--panel2:#fbf5e8;--line:#b09a78;--fg:#33251c;--mute:#604c3b;--audio:#a13a12;--midi:#1c5a80;--sel:#a3203a;--bad:#a81c24;--ok:#2d6636;--btn:#fbf5e8;--inset:#fffaf0;--onsel:#fff;--selw:#a3203a;--display:'Delius',cursive;--body:'Delius',cursive;--fsa:.5;--hd:#a3203a;--hdfg:#fff;--hdmute:#ffe9e4;--hdio:#2c5a86;--hdbyp:#7a5a24;--star:#a3203a}
+/* size-adjust, not --fsa: this font's file gives a wrong x-height, which Linux uses, and --fsa then makes the text six times too big */
+@font-face{font-family:'Delius';font-weight:400;size-adjust:97%;src:url(delius-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-skin]{--bg:#e8dcc4;--panel:#f3ead6;--panel2:#fbf5e8;--line:#b09a78;--fg:#33251c;--mute:#604c3b;--audio:#a13a12;--midi:#1c5a80;--sel:#a3203a;--bad:#a81c24;--ok:#2d6636;--btn:#fbf5e8;--inset:#fffaf0;--onsel:#fff;--selw:#a3203a;--display:'Delius',cursive;--body:'Delius',cursive;--fsa:none;--hd:#a3203a;--hdfg:#fff;--hdmute:#ffe9e4;--hdio:#2c5a86;--hdbyp:#7a5a24;--star:#a3203a}
 :root[data-skin] .canvas{background:linear-gradient(#1c100a66,#1c100a66),url(quilt.webp) 0 0/900px}
 :root[data-skin] :is(.side,.insp,.toolbar,.menubar,.msgbar){background:linear-gradient(#fbf3e0a8,#fbf3e0a8),url(linen.webp) 0 0/420px}
 :root[data-skin] .menubar .mtop{color:#fff}

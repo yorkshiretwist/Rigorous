@@ -271,9 +271,10 @@ try {
         await press(c, 'ctLoad');
         await settle(async () => { const r = await c.ev(row); return [r.copy, r.warn.startsWith('Rigorous cannot save files in this folder, so a theme cannot be copied to it.')]; }, [false, true]);
         assert.equal(await skin(c), 'custom:Forest copy', 'its themes still work');
+        lock(false);
+        await press(c, 'ctLoad');
+        await settle(async () => (await c.ev(row)).copy, true);
       } finally { lock(false); } else lock(false);
-      await press(c, 'ctLoad');
-      await settle(async () => (await c.ev(row)).copy, true);
       console.log(locked ? 'ok: a folder that cannot be written to' : 'skipped: a folder that cannot be written to (this account can write anywhere)');
     }
 
