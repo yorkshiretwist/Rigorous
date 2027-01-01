@@ -6,7 +6,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 
 > **Version 0.2.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
 
-![Rigorous: a MIDI keyboard wired to two plugins, a plugin chain wired to Main out, a MIDI wire selected with its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
+![Rigorous: a MIDI keyboard wired to a chord plugin, then a synth, then Main out, with a MIDI wire selected, its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
 
 *AI USED*: Claude Code was used to write this app and its documentation. Please open an issue if you find errors, omissions or anything that needs clarifying.
 
@@ -17,7 +17,8 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 - **Wire properties.** Click a wire (or the small icon in its middle) to enable or disable it (with a very short fade, so no clicks), filter MIDI by channel, note range, transpose and event type, and open a **MIDI monitor** or a 10 second **audio monitor** for that wire.
 - **Plugin windows** that follow your screen scaling on Windows, including when you drag them between monitors with different scaling. On Linux they open as X11 windows (also under Wayland, through XWayland); macOS is not done yet (and untested).
 - **Plugins that play MIDI** (arpeggiators, sequencers) have a MIDI output port, and plugins with many outputs can show as many as you need.
-- **A plugin list you can organise.** Group by type, developer or folder; star your favourites and show only those; coloured VST3 and CLAP tags; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
+- **A plugin list you can organise.** Group by tag, developer or folder; star your favourites and show only those; coloured VST3 and CLAP labels; remove any scan folder (and bring the standard ones back from the Default paths drop-down).
+- **Plugin tags.** Most plugins are tagged automatically (Reverb, Delay, Amp, Synth and more). Search and filter by tag, add tags of your own, and import tags from OwlPlug or REAPER. Your tags are one file that you can back up or share between computers.
 - **Power, bypass and rename** for each plugin, plus a parameter list with a filter box.
 - **MIDI triggers**: any number of triggers for Power, Bypass, every plugin parameter, Open GUI, a wire's enable switch, tap tempo and Close all plugin windows, set with the cog button next to each. When you learn a trigger, Rigorous shows every version of the message it received (this device or any device, this value or any value for controllers, this channel or any; notes ignore velocity) and you choose. View > MIDI triggers lists them all.
 - **Save and open** `.rigo` project files containing every plugin's state, position, wiring and settings. Plugins that are missing on another machine stay on the canvas as placeholders, with their wires.

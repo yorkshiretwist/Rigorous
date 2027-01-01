@@ -61,6 +61,7 @@ int main(int argc, char** argv) {
   check("scan: vendor", d0->vendor == "Rigorous", d0->vendor);
   check("scan: kind is Effect (it has an audio input)", d0->kind == "Effect", d0->kind);
   check("scan: format", d0->format == "lv2");
+  check("scan: category, without the plain Plugin class", d0->cats == std::vector<std::string>{"UtilityPlugin"}, json(d0->cats).dump());
 
   // loading
   auto p = loadLv2(bundle, d0->uid, err);

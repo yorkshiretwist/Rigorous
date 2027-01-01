@@ -93,6 +93,7 @@ On macOS set `RIGOROUS_MAC_UNIVERSAL=1` when running `build-engine.mjs` for an e
 node --test "tests/unit/*.test.js"     # unit tests
 node tests/engine-info.mjs             # the engine starts and answers (safe with no audio hardware)
 node tests/engine-clap.mjs             # loads the bundled test CLAP plugin (Windows and Linux)
+node tests/engine-cats.mjs             # plugin categories, and rescanning after an update (needs no audio device)
 node tests/engine-devnames.mjs         # stable MIDI and audio device names (needs no hardware; checks what it finds)
 rigorous-devname-test                  # the name rules for Windows, Linux and macOS (build target `rigorous-devname-test`)
 ```
@@ -116,7 +117,27 @@ These need real hardware or plugins and are run by hand on a development machine
 | `engine-gui-x11.mjs` | Opens a plugin window under X11 (Linux; CI runs it under Xvfb). |
 | `engine-jack.mjs <engine> <plugin folder>` | Opens the JACK driver against a running JACK server and plays the MIDI test through it (Linux). |
 | `app-smoke.mjs <app exe>` | Starts the packaged app and checks the UI draws (used by CI; run under `xvfb-run` on Linux). |
+| `app-tags.mjs <app exe or Electron> [App folder]` | Plugin tags in the running app: tabs, search, the tag filter, editing tags, the folder of the tag file, and the scan after updating. Uses made-up plugins and its own settings folder; needs no audio device. |
+| `app-messages.mjs <app exe or Electron> [App folder]` | The message bar in the running app: labels, how long a message stays, and the list of recent messages. Uses its own settings folder. |
+| `app-themes.mjs <app exe or Electron> [App folder]` | The themes in the running app: unlocking them, changing theme, separate windows, the custom themes folder, what a theme must not be able to do, contrast and cut-off text in every theme, the accessibility settings, and Ctrl+Alt+D. Uses its own settings folder. |
+| `app-tag-window.mjs <app exe or Electron> [App folder]` | The Plugin tags window in the running app: new, renamed, merged and deleted tags, export and import, and the imports from REAPER and OwlPlug. Answers the file dialogs itself; needs no audio device. |
 | `cdp.mjs` | Drives the running Electron app over the DevTools protocol (start it with `--remote-debugging-port=9335`). |
+
+## Themes
+
+Dark and Light are in `UI/styles.css`. The creative themes are hidden until the user clicks the logo in **Help > About Rigorous** five times (`themesUnlocked` in `settings.json`; to lock them again, close Rigorous, remove that line, and set `theme` to `"dark"`). The design and the reasons are in [docs/plans/themes](docs/plans/themes/README.md).
+
+- **A theme is a folder** holding `theme.json` (`name`, and `base`: `dark` or `light`), `theme.css`, and its pictures and fonts. The built-in ones are in `UI/themes`. `App/electron/themes.js` lists, copies and serves them.
+- **Applying one** sets `data-skin` on the page and swaps one stylesheet, `#themecss`. Dark and Light never set `data-skin`, so they are not affected by any theme's CSS. `UI/themes/base.css` is always loaded and turns the colours that `styles.css` writes out in full into variables, for creative themes only. The accessibility settings are there too, and must win over every theme.
+- **Custom themes** are read from a folder the user chose, through the read-only address `rigorous-theme://`. It serves only stylesheets, pictures and fonts inside that folder, and the page's security policy allows it for those and nothing else. Keep it that way.
+
+When you change the window:
+
+- Use the colour variables (`--panel`, `--fg` and so on), not fixed colours, and look at the change in a dark and a pale creative theme as well as Dark and Light.
+- The names in `UI/themes/how-to-make-a-theme.txt` are a promise to people who have made themes. A unit test fails if one goes missing. If you have to rename one, say so in the changelog.
+- If you change that help text after a release, add its new hash to the end of `HELP_SEEN` in `themes.js` (the unit test says what it is). Rigorous then updates copies that users have not edited.
+
+To add a built-in theme, copy a folder in `UI/themes`. Its CSS must start its rules with `:root[data-skin]`, never name the theme, and use only files in its own folder. Credit every picture and font in `UI/themes/SOURCES.md`, put each font's licence next to it, and add the font to `THIRD-PARTY-NOTICES.md`. If a font looks too small or large, `--fsa` evens it out, but only if the x-height in the font file is right: Linux uses that number, while Windows and macOS looked normal with a wrong one. If it is wrong, as in Delius, put `size-adjust` in the `@font-face` rule instead. The unit tests check most of this, and `app-themes.mjs` checks that it can be read.
 
 ## Crash recovery
 

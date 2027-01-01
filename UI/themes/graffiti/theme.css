@@ -1,0 +1,20 @@
+@font-face{font-family:'Permanent Marker';font-weight:400;src:url(permanent-marker-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Rubik';font-weight:400 700;src:url(rubik-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Rubik';font-weight:400 700;src:url(rubik-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-skin]{--bg:#17161a;--panel:#1c1b21;--panel2:#26242c;--line:#4c4856;--fg:#fbf9ff;--mute:#bab3c8;--audio:#ff9d1e;--midi:#2ff3c0;--sel:#ff4fc3;--bad:#ff6a5e;--ok:#a8f53c;--btn:#2a2831;--inset:#131217;--onsel:#1a0312;--display:'Permanent Marker',cursive;--body:'Rubik',sans-serif;--hd:#ffe11e;--hdfg:#16131a;--hdmute:#3b3440;--hdio:#35c8ff;--hdbyp:#ff9d1e}
+:root[data-skin] .canvas{background:radial-gradient(38% 45% at 12% 82%,#ff2fb488,#0000),radial-gradient(34% 40% at 88% 78%,#1fa8ff77,#0000),radial-gradient(30% 34% at 55% 4%,#a8f53c3d,#0000),radial-gradient(110% 100% at 50% 45%,#0000 45%,#000a),linear-gradient(#0004,#0004),url(bricks.webp) 0 0/760px #5b2f2a}
+:root[data-skin] .canvas::before{content:"RIGOROUS";left:3%;bottom:14%;font:clamp(40px,8vw,120px)/1 'Permanent Marker',cursive;color:#ff4fc3;rotate:-7deg;-webkit-text-stroke:2px #fff;text-shadow:5px 6px 0 #1b1030,0 0 40px #ff4fc3;opacity:.95;mix-blend-mode:hard-light}
+:root[data-skin] .node{border:3px solid #0d0c10;border-radius:5px;box-shadow:5px 6px 0 #0d0c10cc}
+:root[data-skin] .node.sel{border-color:#ff4fc3;box-shadow:5px 6px 0 #ff4fc388,0 0 28px #ff4fc399}
+:root[data-skin] .node .hd{border-radius:0;font-size:14px;border-bottom:3px solid #0d0c10}
+:root[data-skin] .node .hd .wb.on{color:#1d5c00}:root[data-skin] .node .hd .wb.by.on{color:#5a1c00}
+:root[data-skin] svg.wires path.pair:not(.hit){stroke-width:12}
+:root[data-skin] svg.wires path.midi:not(.hit){stroke-width:9}
+:root[data-skin] svg.wires path{stroke-linecap:round}
+:root[data-skin] svg.wires path.div{stroke:#fff8;stroke-width:3}
+:root[data-skin] svg.wires{filter:drop-shadow(0 0 7px #ffffff55)}
+:root[data-skin] h3{color:#ffe11e;font-size:15px;rotate:-1deg}
+:root[data-skin] .btn{border-width:2px}
+:root[data-skin] :is(.side,.insp,.toolbar,.menubar,.msgbar){background:radial-gradient(70% 34% at 0 100%,#ff2fb44d,#0000),radial-gradient(60% 30% at 100% 0,#1fa8ff40,#0000),linear-gradient(#121116cf,#121116cf),url(bricks.webp) 0 0/460px}
+:root[data-skin] .menubar{border-bottom:3px solid #0d0c10}
+:root[data-skin] .msgbar{border-top:3px solid #0d0c10}

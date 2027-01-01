@@ -160,6 +160,14 @@ jobs:
           ls -R midi-test-plugins | head -20
           node tests/engine-midi-out.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PWD/midi-test-plugins"
 
+      - name: Plugin category test (needs no audio device)
+        if: runner.os != 'macOS'
+        run: |
+          mkdir -p category-test-plugins
+          cp "$(find Engine/build -maxdepth 2 -name RigorousTest.clap | head -1)" category-test-plugins/
+          cp -r midi-test-plugins/RigorousMidiTestVst3.vst3 category-test-plugins/
+          node tests/engine-cats.mjs "App/engine/rigorous-engine${{ runner.os == 'Windows' && '.exe' || '' }}" "$PWD/category-test-plugins"
+
       - name: Crash reporting test (a plugin that crashes on purpose)
         if: runner.os != 'macOS'
         run: |
@@ -205,6 +213,18 @@ jobs:
           APP=$(find App/dist/linux-unpacked -maxdepth 1 -type f -perm -u+x -iname 'rigorous*' | head -1)
           echo "App: $APP"
           xvfb-run -a node tests/app-smoke.mjs "$APP"
+          xvfb-run -a node tests/app-tags.mjs "$APP"
+          xvfb-run -a node tests/app-messages.mjs "$APP"
+          xvfb-run -a node tests/app-themes.mjs "$APP"
+          xvfb-run -a node tests/app-tag-window.mjs "$APP"
+
+      - name: Theme test in the packaged app (Windows and macOS)
+        if: runner.os != 'Linux'
+        timeout-minutes: 5
+        run: |
+          APP=$(find App/dist -type f \( -path '*/win-unpacked/Rigorous.exe' -o -path '*/mac-arm64/Rigorous.app/Contents/MacOS/Rigorous' \) | head -1)
+          echo "App: $APP"
+          node tests/app-themes.mjs "$APP"
 
       - name: Upload the app
         uses: actions/upload-artifact@v7

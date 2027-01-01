@@ -1,0 +1,15 @@
+@font-face{font-family:'VT323';font-weight:400;src:url(vt323-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'VT323';font-weight:400;src:url(vt323-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-skin]{--bg:#020a04;--panel:#041008;--panel2:#06170b;--line:#1c6b35;--fg:#7dffa0;--mute:#43c46a;--audio:#c9ff6b;--midi:#4dffb8;--sel:#b8ffc9;--bad:#ffb454;--ok:#7dffa0;--btn:#05130a;--inset:#020a04;--onsel:#02140a;--display:'VT323',monospace;--body:'VT323',monospace;--mono:'VT323',monospace;--fsa:.5;--hd:#7dffa0;--hdfg:#021006;--hdmute:#0a3a18;--hdio:#43c46a;--hdbyp:#c9ff6b}
+:root[data-skin] .canvas{background-image:linear-gradient(#0f3d1e55 1px,transparent 1px),linear-gradient(90deg,#0f3d1e55 1px,transparent 1px),radial-gradient(#083016,#010502 80%);background-size:32px 32px,32px 32px,100% 100%}
+:root[data-skin] #appwin::after{content:"";position:absolute;inset:0;z-index:90;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0002 2px 4px),radial-gradient(#0000 75%,#0006)}
+:root[data-skin] #appwin{text-shadow:0 0 6px #35ff7a88}
+:root[data-skin] .node .hd{text-shadow:none;border-radius:0}
+:root[data-skin] .node .hd .wb.on{color:#021006}
+:root[data-skin] :is(.node,.btn,input,.pill,.chip,.ptabs,.ptabs button,.port,.pgrip,.tag,.gear){border-radius:0!important}
+:root[data-skin] .node{box-shadow:0 0 16px #35ff7a33}
+:root[data-skin] .node.sel{box-shadow:0 0 0 2px var(--sel),0 0 30px #35ff7a77}
+:root[data-skin] svg.wires path.midi:not(.hit){stroke-dasharray:8 4}
+:root[data-skin] svg.wires{filter:drop-shadow(0 0 5px #35ff7a)}
+:root[data-skin] :is(.side,.insp,.toolbar,.menubar,.msgbar){background:radial-gradient(120% 70% at 50% 0,#35ff7a1c,#0000),radial-gradient(#7dffa026 .8px,#0000 1.1px) 0 0/4px 4px,#041008}
+:root[data-skin] .nrange select{letter-spacing:-.06em;word-spacing:-.3em}

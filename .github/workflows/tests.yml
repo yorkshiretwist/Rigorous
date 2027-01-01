@@ -32,9 +32,14 @@ jobs:
       - name: Check the renderer and the Electron main process parse
         run: |
           node --check UI/app.js
+          node --check UI/tags.js
+          node --check UI/tag-import.js
+          node --check UI/known-plugins.js
           node --check App/electron/main.js
           node --check App/electron/preload.js
           node --check App/electron/logs.js
+          node --check App/electron/tagfile.js
+          node --check App/electron/themes.js
 
       - name: Unit tests
         run: node --test "tests/unit/*.test.js"

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin tags mockups</title>
+<!-- The app's real stylesheet, so the mockups follow it. Rules below marked NEW are what the feature would add. -->
+<link rel="stylesheet" href="../../../UI/styles.css">
+<style>
+/* page only */
+html,body{height:auto;overflow:auto}
+body{padding:24px!important}
+header{display:flex;gap:16px;align-items:center;margin-bottom:20px}
+header h1{font:600 20px var(--display);margin:0;flex:1}
+.shots{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+figure{margin:0}
+figcaption{font-size:13px;color:var(--mute);margin-bottom:8px}
+.frame{position:relative;background:var(--bg);padding:12px;box-sizing:border-box}
+.frame .side{width:250px;height:560px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line)}
+.frame .win{width:100%;box-sizing:border-box}
+.frame .foot{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}
+.frame .dlg-body{max-height:none}
+#s01-browse .side{height:750px}
+.frame .side>.plist{overflow:hidden}
+.pop{position:absolute;z-index:5}
+body.one header,body.one figcaption,body.one figure{display:none}
+body.one{padding:0!important}
+body.one figure.show{display:block}
+
+/* NEW */
+.chip.tagf{font-family:var(--body);font-size:11.5px}
+.chip.tagf.on::after{content:" ×"}
+.chip.add{font-family:var(--body);font-size:11.5px;border-style:dashed;color:var(--mute)}
+.chip.add[aria-expanded=true]{border-color:var(--sel);color:var(--sel)}
+.plist li.picked{background:color-mix(in srgb,var(--sel) 22%,transparent)}
+.tagbtn{flex:none;background:none;border:0;padding:0 2px;color:var(--mute);line-height:0;cursor:pointer}
+.tagpop{width:264px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px;font-size:13px;box-shadow:0 8px 24px #0008;box-sizing:border-box}
+.tagpop h4{margin:0;font:600 13px var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tagpop p{margin:0 0 8px;font-size:11.5px;color:var(--mute)}
+.tagset{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.tg{display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:2px 8px;border:1px solid var(--sel);border-radius:10px;color:var(--fg)}
+.tg.auto{border:1px dashed var(--mute)}
+.tg button{background:none;border:0;color:var(--mute);padding:0;font-size:13px;line-height:1;cursor:pointer}
+.tagopts{margin:8px 0 0;padding:0;list-style:none}
+.tagopts li{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:3px}
+.tagopts li.hot{background:var(--sel);color:var(--onsel)}
+.tagopts li.hot .ct{color:inherit}
+.tagopts .ct{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nums;font-size:12px}
+.tagopts input{margin:0;accent-color:var(--sel)}
+.ttable{width:100%;border-collapse:collapse;font-size:13px}
+.ttable th{text-align:left;font-weight:500;color:var(--mute);font-size:12px;padding:4px 8px;border-bottom:1px solid var(--line)}
+.ttable td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.ttable .num{text-align:right;font-variant-numeric:tabular-nums}
+.ttable tr.hot td{background:color-mix(in srgb,var(--sel) 18%,transparent)}
+.prefs .tagdir .mute{margin-left:0}
+.dirrow{display:flex;gap:8px;margin:6px 0}
+.dirrow input{flex:1;width:auto;min-width:0}
+.tagbar{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.tagbar input[type=search]{flex:1;width:auto;min-width:0}
+.sum{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0;font-size:13px}
+.sum b{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header><h1>Plugin tags mockups</h1><button class="btn" id="theme">Switch to light</button></header>
+<main class="shots" id="shots"></main>
+<script>
+var ICON='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 2.5h5.2l6.3 6.3-4.7 4.7L2.5 7.2z"/><circle cx="5.2" cy="5.4" r=".9" fill="currentColor"/></svg>';
+function row(n,f,o){o=o||{};return '<li class="'+(o.picked?'picked':'')+'"><button class="star'+(o.fav?' on':'')+'">'+(o.fav?'★':'☆')+'</button><span class="nm">'+n+'</span>'+(o.btn?'<button class="tagbtn" aria-label="Edit tags">'+ICON+'</button>':'')+'<span class="tag f-'+f+'">'+f+'</span></li>'}
+function grp(n,c,closed){return '<li class="grp"><span class="chev">'+(closed?'▸':'▾')+'</span><span class="gname">'+n+'</span><span class="gcount">'+c+'</span></li>'}
+function side(tab,chips,rows,q){return '<aside class="side"><div class="toprow"><label class="favonly"><input type="checkbox"> <span class="starico on">★</span> Favourites only</label><button class="btn">Scan...</button></div>'+
+  '<div class="ptabs">'+['Recent','Tag','Developer','Folder'].map(function(t){return '<button aria-selected="'+(t===tab)+'">'+t+'</button>'}).join('')+'</div>'+
+  '<input type="search" placeholder="Search names or tags" value="'+(q||'')+'">'+
+  '<div class="chips"><span class="chip on">All</span><span class="chip f-vst3">VST3</span><span class="chip f-clap">CLAP</span>'+chips+'</div>'+
+  '<ul class="plist">'+rows+'</ul><p class="mute" style="font-size:11.5px;margin:10px 0 0">Drag a plugin onto the canvas, or double-click it.</p></aside>'}
+var ADD='<span class="chip add">+ Tag</span>';
+function tg(n,auto){return '<span class="tg'+(auto?' auto':'')+'">'+n+'<button aria-label="Remove '+n+'">×</button></span>'}
+function opt(n,c,state,hot){return '<li class="'+(hot?'hot':'')+'"><input type="checkbox"'+(state===1?' checked':'')+(state===2?' data-mixed':'')+'>'+n+'<span class="ct">'+c+'</span></li>'}
+function win(title,body,foot){return '<div class="win"><div class="title"><span>'+title+'</span></div><div class="dlg-body">'+body+'</div><div class="foot">'+foot+'</div></div>'}
+
+var browse=grp('Amp',3)+row('Archetype Gojira X','vst3')+row('NeuralAmpModeler','clap',{fav:1})+row('TONEX','vst3')+
+  grp('Chorus',6,1)+grp('Compressor',14,1)+
+  grp('Delay',4)+row('Mutant Delay','vst3',{fav:1})+row('NA Analog Rack Delay','vst3')+row('UFX-DELAY','vst3')+row('ValhallaSupermassive','vst3')+
+  grp('Distortion',19,1)+grp('EQ',22,1)+
+  grp('Instrument',67,1)+grp('Reverb',2)+row('OrilRiver','vst3')+row('ValhallaSupermassive','vst3')+
+  grp('Synth',31,1)+grp('Untagged',38,1);
+var both=grp('Soundtoys',1)+row('Little PrimalTap','vst3')+grp('Valhalla DSP, LLC',2)+row('ValhallaDelay','vst3')+row('ValhallaSupermassive','vst3',{fav:1});
+var edit=grp('Slate Digital',1)+row('Fresh Air','vst3')+grp('Valhalla DSP, LLC',3)+row('ValhallaFreqEcho','vst3')+row('ValhallaSpaceModulator','vst3',{btn:1,picked:1})+row('ValhallaSupermassive','vst3',{fav:1})+grp('Wave Arts',1)+row('Tube Saturator Vintage','vst3');
+var bulk=grp('Distortion',7)+row('CamelCrusher','vst3')+row('IVGI2','vst3',{picked:1})+row('Kern','vst3')+row('Klanghelm SDRR','vst3',{picked:1})+row('Softube Saturation Knob','vst3',{picked:1})+row('Spectre','vst3')+row('Tube Saturator Vintage','vst3',{picked:1});
+
+var S=[
+ ['01-browse','1. Browse by tag',274,side('Tag',ADD,browse)],
+ ['02-filter','2. Filter by tag. Two tags mean both.',560,side('Developer','<span class="chip tagf on">Delay</span><span class="chip tagf on">Reverb</span><span class="chip add" aria-expanded="true">+ Tag</span>',both)+
+   '<div class="pop tagpop" style="left:276px;top:118px"><input type="search" placeholder="Find a tag"><ul class="tagopts">'+opt('Delay',3,1)+opt('Reverb',3,1)+opt('Live rig',1,0)+opt('Modulation',1,0,1)+opt('Pitch',1,0)+'</ul><p style="margin:8px 0 0">Counts are for plugins that also match the filters you have on.</p></div>'],
+ ['03-edit','3. Edit one plugin. Dashed tags are automatic.',560,side('Developer',ADD,edit)+
+   '<div class="pop tagpop" style="left:276px;top:206px"><h4>ValhallaSpaceModulator</h4><p>Valhalla DSP</p><div class="tagset">'+tg('Chorus',1)+tg('Modulation',1)+tg('Live rig')+'</div><input type="text" value="gui" aria-label="Add a tag"><ul class="tagopts">'+'<li class="hot">Guitar<span class="ct">12</span></li><li>Create “gui”</li></ul><p style="margin:8px 0 0">Removed: Pitch. <a href="#" style="color:var(--sel)">Put back</a></p></div>'],
+ ['04-bulk','4. Tag several plugins at once',560,side('Tag',ADD,bulk)+
+   '<div class="pop tagpop" style="left:276px;top:190px"><h4>4 plugins selected</h4><p>A dash means only some of them have the tag.</p><input type="search" placeholder="Find or create a tag"><ul class="tagopts">'+opt('Distortion','',1)+opt('Guitar','',2)+opt('Live rig','',0)+opt('Mastering','',0)+'</ul></div>'],
+ ['05-manage','5. Manage tags',680,win('Plugin tags','<div class="tagbar"><input type="search" placeholder="Find a tag"><button class="btn">New tag</button></div><table class="ttable"><thead><tr><th>Tag</th><th class="num">Plugins</th><th class="num">Added by you</th><th></th></tr></thead><tbody>'+
+   [['Amp',3,0],['Compressor',14,2],['Delay',4,0],['Instrument',67,0],['Live rig',9,9,1],['Reverb',2,1],['Synth',31,0]].map(function(r){return '<tr class="'+(r[3]?'hot':'')+'"><td>'+r[0]+'</td><td class="num">'+r[1]+'</td><td class="num">'+(r[2]||'<span class="mute">–</span>')+'</td><td class="num">'+(r[3]?'<button class="btn">Rename</button> <button class="btn">Merge into...</button> <button class="btn danger">Delete</button>':'')+'</td></tr>'}).join('')+
+   '</tbody></table><p class="mute" style="font-size:12px;margin:12px 0 0">38 plugins have no tag. Your tags are saved in plugin-tags.json, which you can copy to another computer.</p>',
+   '<button class="btn">Import...</button><button class="btn">Export...</button><button class="btn">Import from REAPER...</button><span style="flex:1"></span><button class="btn pri">Close</button>')],
+ ['06-reaper','6. Import from REAPER (example numbers)',520,win('Import tags from REAPER','<p style="margin:0">REAPER has categories for plugins you also have in Rigorous.</p><div class="sum"><b>163</b><span>plugins matched</span><b>41</b><span>of them have no tag in Rigorous yet</span><b>12</b><span>REAPER entries skipped: plugin not found here</span></div><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" checked> Only add tags to plugins that have none</label><p class="mute" style="font-size:12px;margin:12px 0 0">Tags you removed stay removed.</p>',
+   '<button class="btn">Cancel</button><button class="btn pri">Import tags for 41 plugins</button>')],
+ ['07-preferences','7. Choose where the tag file is saved',644,win('Preferences','<div class="prefs"><h3>Plugins and windows</h3><div class="pref"><label><input type="checkbox"> Open windows from an Open GUI trigger centred and full screen</label></div><div class="pref"><label><input type="checkbox" checked> Remember plugin window positions</label></div><div class="pref tagdir"><label for="td">Folder for the plugin tag file</label><div class="dirrow"><input type="text" id="td" readonly value="G:\\My Drive\\Rigorous"><button class="btn">Choose...</button><button class="btn">Use default</button></div><div class="mute">Your tags are saved here as plugin-tags.json. Pick a folder that is backed up or shared to keep them safe or use them on another computer. The default is the folder Rigorous is in.</div></div></div>',
+   '<button class="btn" style="margin-right:auto">Reset all preferences</button><button class="btn pri">Close</button>')]
+];
+document.getElementById('shots').innerHTML=S.map(function(s){return '<figure id="s'+s[0]+'"><figcaption>'+s[1]+'</figcaption><div class="frame" style="width:'+s[2]+'px">'+s[3]+'</div></figure>'}).join('');
+document.querySelectorAll('[data-mixed]').forEach(function(x){x.indeterminate=true});
+var root=document.documentElement,b=document.getElementById('theme');
+function set(t){root.dataset.theme=t;b.textContent='Switch to '+(t==='dark'?'light':'dark')}
+b.addEventListener('click',function(){set(root.dataset.theme==='dark'?'light':'dark')});
+/* ?one=01-browse shows a single screen, &theme=light sets the theme: used to make the PNG files */
+var u=new URLSearchParams(location.search);if(u.get('theme'))set(u.get('theme'));
+if(u.get('one')){document.body.classList.add('one');document.getElementById('s'+u.get('one')).classList.add('show')}
+</script>
+</body>
+</html>

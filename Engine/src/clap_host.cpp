@@ -519,6 +519,7 @@ std::vector<PluginDesc> scanClapFile(const std::string& path, std::string& err) 
     PluginDesc pd;
     pd.format = "clap"; pd.path = path; pd.uid = d->id; pd.name = d->name ? d->name : d->id; pd.vendor = d->vendor ? d->vendor : "";
     pd.kind = hasFeature(d, CLAP_PLUGIN_FEATURE_INSTRUMENT) ? "Instrument" : "Effect";
+    if (d->features) for (const char* const* f = d->features; *f; ++f) pd.addCat(*f);
     out.push_back(pd);
   }
   return out;

@@ -504,7 +504,10 @@ std::vector<PluginDesc> scanVst3File(const std::string& path, std::string& err) 
     PluginDesc d;
     d.format = "vst3"; d.path = path; d.uid = ci.ID().toString(); d.name = ci.name(); d.vendor = ci.vendor();
     d.kind = "Effect";
-    for (auto& s : ci.subCategories()) if (s == "Instrument") d.kind = "Instrument";
+    for (auto& s : ci.subCategories()) {
+      if (s == "Instrument") d.kind = "Instrument";
+      d.addCat(s);
+    }
     out.push_back(d);
   }
   return out;

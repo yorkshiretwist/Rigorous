@@ -1,0 +1,17 @@
+@font-face{font-family:'Special Elite';font-weight:400;src:url(special-elite-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Special Elite';font-weight:400;src:url(special-elite-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-skin]{--bg:#2b1d12;--panel:#3b291b;--panel2:#5b4029;--line:#80603f;--fg:#fbeed6;--mute:#dcc09a;--audio:#f5b757;--midi:#a5d6c0;--sel:#ffd27a;--bad:#ffa08a;--ok:#c0dc7a;--btn:#4a3320;--inset:#2a1b10;--onsel:#2b1a0a;--display:'Special Elite',serif;--body:'Special Elite',serif;--fsa:none;--hd:#1c1008c4;--hdbyp:#8a4a1e88;
+ --grain:url(planks.webp)}
+:root[data-skin] .canvas{background:radial-gradient(70% 80% at 30% 20%,#ffb65a22,#0000 60%),radial-gradient(95% 95% at 40% 35%,#0000 40%,#000b),linear-gradient(#0003,#0003),url(planks.webp) 0 0/900px #5b4029}
+:root[data-skin] :is(.side,.insp,.toolbar,.menubar,.msgbar){background:linear-gradient(#1c1009d9,#1c1009d9),var(--grain) 0 0/700px}
+:root[data-skin] .node{border:1px solid #1d1108;border-radius:2px;background:linear-gradient(#0001,#0005),var(--grain) var(--gx,0) var(--gy,0)/620px;box-shadow:0 2px 2px #0008,0 12px 22px #000c,inset 0 1px #ffe0b055,inset 0 -2px 3px #0007;rotate:calc(var(--tilt,0)*.25deg)}
+:root[data-skin] .node .hd{text-shadow:0 1px 2px #000,0 0 3px #000}
+:root[data-skin] .node .bd,:root[data-skin] .node .ft{background:#2a1a0eb0}
+:root[data-skin] .node.sel{border-color:var(--sel);box-shadow:0 0 0 1px var(--sel),0 0 34px #ffb84a77}
+:root[data-skin] svg.wires path.audio:not(.hit){stroke:#d9a860;stroke-width:8;stroke-dasharray:7 1.5}
+:root[data-skin] svg.wires path.midi:not(.hit){stroke:#9cc9b2;stroke-width:6;stroke-dasharray:5 1.5}
+:root[data-skin] svg.wires path.div{stroke:#6b4218;stroke-width:1.2}
+:root[data-skin] svg.wires{filter:drop-shadow(0 4px 2px #0009)}
+:root[data-skin] :is(.side .nm,.nrange label){letter-spacing:-.05em}
+:root[data-skin] .nrange select{font-size:10px;letter-spacing:-.06em}
+:root[data-skin] .btn{border-radius:2px;border-color:#a37c50}

@@ -295,7 +295,16 @@ static std::string pathStr(const fs::path& p) {
 static fs::path cachePath() { return fs::path(plat::dataDir()) / "plugin-cache.json"; }
 
 static std::mutex g_cacheMx;
-static json g_cache = json::object();  // path -> {stamp, plugins:[...], failed:bool, error}
+static json g_cache = json::object();  // path -> {v, stamp, plugins:[...], failed:bool, error}
+// Raise this when the scanner starts to report something new about plugins, so that files that have not changed are read again.
+// 2: plugin categories ("cats").
+constexpr int kCacheVersion = 2;
+
+// Whether a cache entry can be used as it is. A file that failed is not tried again just because the entry is old: a newer scanner reads
+// more from a plugin but does not make a broken one load, and each try can take until the time limit.
+static bool cacheUsable(const json& entry, const std::string& stamp) {
+  return entry.value("stamp", "") == stamp && (entry.value("failed", false) || entry.value("v", 1) >= kCacheVersion);
+}
 
 static void loadCache() {
   std::ifstream f(cachePath());
@@ -362,13 +371,13 @@ static void scanWorker(std::vector<std::string> roots, bool force) {
       bool cached = false;
       {
         std::lock_guard<std::mutex> l(g_cacheMx);
-        if (!force && g_cache.contains(it.path) && g_cache[it.path].value("stamp", "") == stamp) cached = true;
+        if (!force && g_cache.contains(it.path) && cacheUsable(g_cache[it.path], stamp)) cached = true;
       }
       if (!cached) {
         json r;
         bool ok = scanInChild(it.path, it.format, r);
         std::lock_guard<std::mutex> l(g_cacheMx);
-        json e = {{"stamp", stamp}, {"failed", !ok}, {"plugins", ok ? r["plugins"] : json::array()}};
+        json e = {{"v", kCacheVersion}, {"stamp", stamp}, {"failed", !ok}, {"plugins", ok ? r["plugins"] : json::array()}};
         if (!ok) e["error"] = r.value("error", "failed");
         g_cache[it.path] = e;
       }

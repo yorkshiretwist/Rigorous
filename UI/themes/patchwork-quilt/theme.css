@@ -1,0 +1,23 @@
+/* size-adjust, not --fsa: this font's file gives a wrong x-height, which Linux uses, and --fsa then makes the text six times too big */
+@font-face{font-family:'Delius';font-weight:400;size-adjust:97%;src:url(delius-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-skin]{--bg:#e8dcc4;--panel:#f3ead6;--panel2:#fbf5e8;--line:#b09a78;--fg:#33251c;--mute:#604c3b;--audio:#a13a12;--midi:#1c5a80;--sel:#a3203a;--bad:#a81c24;--ok:#2d6636;--btn:#fbf5e8;--inset:#fffaf0;--onsel:#fff;--selw:#a3203a;--display:'Delius',cursive;--body:'Delius',cursive;--fsa:none;--hd:#a3203a;--hdfg:#fff;--hdmute:#ffe9e4;--hdio:#2c5a86;--hdbyp:#7a5a24;--star:#a3203a}
+:root[data-skin] .canvas{background:linear-gradient(#1c100a66,#1c100a66),url(quilt.webp) 0 0/900px}
+:root[data-skin] :is(.side,.insp,.toolbar,.menubar,.msgbar){background:linear-gradient(#fbf3e0a8,#fbf3e0a8),url(linen.webp) 0 0/420px}
+:root[data-skin] .menubar .mtop{color:#fff}
+:root[data-skin] .menubar{background:url(denim.webp) 0 0/420px;border-bottom:2px dashed #f3e3b8;box-shadow:0 3px 0 #20384f}
+:root[data-skin] .menubar .btn{background:#fbf5e8}
+:root[data-skin] :is(.side,.insp){outline:2px dashed #a3203a88;outline-offset:-6px}
+:root[data-skin] .toolbar{border-bottom:2px dashed #a3203a99}
+:root[data-skin] .msgbar{border-top:2px dashed #a3203a99}
+:root[data-skin] .node{border:0;border-radius:12px;background:linear-gradient(#fffaf0a0,#fffaf0a0),url(linen.webp) var(--gx,0) var(--gy,0)/420px;box-shadow:0 0 0 1px #5b4530,inset 0 0 12px #6b4a2a55,0 8px 16px #000a}
+:root[data-skin] .node::after{content:"";position:absolute;inset:3px;border:1.5px dashed #a3203a99;border-radius:10px;pointer-events:none}
+:root[data-skin] .node .hd{height:32px;border-radius:12px 12px 0 0;border-bottom:0;padding:3px 6px 0 14px;font-size:14px}
+:root[data-skin] .node .hd .wb.on{color:#fff}
+:root[data-skin] .node::before{content:"";position:absolute;inset:3px 3px auto;height:27px;border:1.5px dashed #ffe9c9;border-bottom:0;border-radius:9px 9px 0 0;pointer-events:none;z-index:1}
+:root[data-skin] .node .bd{padding:6px 10px}
+:root[data-skin] .node .ft{padding:4px 12px 8px 14px}
+:root[data-skin] .node.sel{box-shadow:0 0 0 4px #ffd873,0 0 0 5px #5b3a10,0 10px 20px #000b}
+:root[data-skin] svg.wires path.audio:not(.hit){stroke:#ff9a4a;stroke-width:10;stroke-dasharray:6 1}
+:root[data-skin] svg.wires path.midi:not(.hit){stroke:#8fd6ff;stroke-width:8;stroke-dasharray:5 1}
+:root[data-skin] svg.wires path.div{stroke:#7a2c06;stroke-width:1.5}
+:root[data-skin] svg.wires{filter:drop-shadow(0 0 1.5px #1a0c04) drop-shadow(0 4px 3px #000c)}

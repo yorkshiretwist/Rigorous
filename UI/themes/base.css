@@ -1,0 +1,38 @@
+/* For the creative themes only (data-skin is never set for Dark and Light). Loaded before the theme in use, <id>/theme.css.
+   It points the colours that styles.css writes out in full at variables a theme can set, and keeps the accessibility settings working. */
+/* the waveform and meter in an audio monitor, in the theme's own colours */
+:root[data-skin]{--draw-wave:var(--audio);--draw-peak:var(--fg);--draw-fg:var(--fg);--draw-grid:color-mix(in srgb,var(--fg) 8%,transparent);--draw-track:color-mix(in srgb,var(--fg) 9%,transparent)}
+:root[data-skin] *{font-size-adjust:var(--fsa,none)}  /* evens out the size of fonts that look small or large */
+:root[data-skin] .node .hd,:root[data-skin] .node.io .hd{background:var(--hd,transparent)}
+:root[data-skin] .node.io .hd{background:var(--hdio,var(--hd,transparent))}
+:root[data-skin] .node.byp .hd{background:var(--hdbyp,var(--hd,transparent))}
+:root[data-skin] .node .hd span.n{color:var(--hdfg,var(--fg))}
+:root[data-skin] .node .hd .wb:not(.on){color:var(--hdmute,var(--mute))}
+:root[data-skin] .tag{color:var(--tagc,var(--sel));border-color:currentColor}
+:root[data-skin] .node .hd .tag{color:var(--hdmute,var(--tagc,var(--sel)))}
+:root[data-skin] .menu div:is(:hover,:focus-visible){background:var(--sel);color:var(--onsel);--fg:var(--onsel);--mute:var(--onsel)}
+:root[data-skin] .nrange{gap:4px}
+:root[data-skin] .nrange label{gap:4px}
+:root[data-skin] .nrange select{font-size:11px;padding-inline:3px 0;letter-spacing:-.03em;word-spacing:-.15em}  /* room for "G9 · 127" in a wide font */
+:root[data-skin] .chip:is(.f-vst3,.f-clap,.f-lv2){color:var(--fg);border-color:var(--line)}
+:root[data-skin] .chip.on{color:var(--sel);border-color:var(--sel)}
+:root[data-skin] :is(.starico,.star.on){color:var(--star,var(--audio))}
+:root[data-skin] .cog:not(.has):not(:hover){color:var(--mute)}
+:root[data-skin] .btn.pri{color:var(--onsel)}
+:root[data-skin] :is(.node .bd,.node .port){color:var(--fg)}
+:root[data-skin] .canvas{background-size:auto}
+:root[data-skin] .canvas::before{position:absolute;pointer-events:none}  /* for a theme that writes something on the canvas */
+:root[data-skin] .tport .bpm{width:92px!important}
+:root[data-skin] :is(h3,.node .hd span.n,.menubar .mtop){font-family:var(--display)}
+
+/* Preferences > colour-blind-friendly wire colours: these win over any theme, also one that colours its wires directly */
+:root[data-skin][data-cb=on]{--audio:#e69f00!important;--midi:#56b4e9!important}
+:root[data-skin][data-theme=light][data-cb=on]{--audio:#9a5800!important;--midi:#0066a3!important}
+:root[data-skin][data-cb=on] svg.wires path.audio:not(#_,.off,.sel,.hit,.div){stroke:var(--audio)!important}
+:root[data-skin][data-cb=on] svg.wires path.midi:not(#_,.off,.sel,.hit,.div){stroke:var(--midi)!important}
+:root[data-skin][data-cb=on] svg.wires path.midi:not(#_,.off,.tmp,.hit,.div){stroke-dasharray:10 4!important}
+:root[data-skin][data-cb=on] svg.wires path.audio:not(#_,.off,.tmp,.hit,.div){stroke-dasharray:none!important}
+
+/* Preferences > Reduce motion: no animation from a theme. The busy circle and a control waiting to be mapped still move, as they do in Dark. */
+:root[data-skin][data-motion=reduce] :not(#busy,.map.wait){animation:none!important}
+:root[data-skin][data-motion=reduce] :not(#_)::before,:root[data-skin][data-motion=reduce] :not(#_)::after{animation:none!important;transition:none!important}
