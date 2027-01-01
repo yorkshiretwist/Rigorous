@@ -9,10 +9,11 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
   Say what you did, what you expected and what happened, and include your operating system, the Rigorous
   version, and the plugin's name, format (VST3 or CLAP) and version. Attach the engine log if you can
   (Help > View engine log).
-- **Test on Linux and macOS.** Linux has had much less testing than Windows, and **macOS has had none**: the
-  author has no Mac, so every macOS feature is unconfirmed. Reports of what works and what does not, with the
-  plugin and audio driver you used, are very welcome, and a Mac contributor who can test and fix macOS
-  problems would be a big help.
+- **Test on Linux and macOS.** The author has used Rigorous on Linux to play a gig, but there are many
+  distributions, desktops and audio setups to try. **macOS has had no testing**: the author has no Mac, so
+  every macOS feature is unconfirmed. Reports of what works and what does not, with the plugin and audio
+  driver you used, are very welcome, and a Mac contributor who can test and fix macOS problems would be a
+  big help.
 - **Suggest a feature.** Explain the problem you want solved (the musical or live situation), not just the
   solution.
 - **Improve the documentation**, especially the [user guide](https://yorkshiretwist.github.io/Rigorous/) (the Markdown is in `docs/guide`).

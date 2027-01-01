@@ -28,7 +28,7 @@
 
 namespace fs = std::filesystem;
 
-static const char* VERSION = "0.2.0";
+static const char* VERSION = "0.3.0";
 static std::mutex g_outMx;
 #ifdef _WIN32
 static HWND g_msgWnd = nullptr;

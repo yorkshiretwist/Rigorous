@@ -33,7 +33,7 @@ Download the version for your computer from the [Releases page](https://github.c
 
 When Rigorous starts it opens your computer's default audio output and shows one box on the canvas called **Main out**. That box is your speakers.
 
-> **Careful:** macOS support is untested, and plugin windows are not yet available there. Windows is the most tested system.
+> **Careful:** macOS support is untested, and plugin windows are not yet available there. Windows and Linux are both tested, and Rigorous has been used on Linux to play a gig.
 
 ## 2. Find your plugins
 

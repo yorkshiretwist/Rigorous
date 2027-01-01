@@ -72,4 +72,4 @@ For selecting, moving, enabling and filtering wires, continue to [Managing wires
 - **Delete a plugin** with the × button on its node. Rigorous asks first (you can turn that off in [Preferences](preferences.md)). Its wires are removed with it.
 - **Delete a wire** by selecting it and pressing **Delete** (or use the **Delete wire** button in the properties panel).
 
-> **Tip:** There is no undo in version 0.2.0. If you're about to make a big change, press **Ctrl+S** first, or use **File > Save as** to keep a copy.
+> **Tip:** There is no undo in version 0.3.0. If you're about to make a big change, press **Ctrl+S** first, or use **File > Save as** to keep a copy.

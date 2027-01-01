@@ -4,7 +4,7 @@ Rigorous is a plugin canvas for audio plugins, for **Windows**, **Linux** and **
 
 It is built for live rigs and sound design where you want a few plugins wired exactly the way you like, with no DAW in the way.
 
-> **Version 0.2.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
+> **Version 0.3.0 is an early release.** Windows is the most tested. Linux is tested too: the author has used Rigorous on Linux to play a gig. **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
 
 ![Rigorous: a MIDI keyboard wired to a chord plugin, then a synth, then Main out, with a MIDI wire selected, its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
 
@@ -80,11 +80,11 @@ LV2 plugins are folders ending in `.lv2`. If yours live somewhere else, add that
 | Audio drivers | ASIO, WASAPI | PulseAudio/PipeWire, ALSA, JACK | CoreAudio |
 | MIDI inputs and outputs, plugin MIDI output | yes | yes (ALSA) | yes (CoreMIDI) |
 | Canvas, wires, monitors, MIDI learn, save and open | yes | yes | yes |
-| Tested by the author | yes | lightly | **no (untested)** |
+| Tested by the author | yes | yes, including at a gig | **no (untested)** |
 
 The macOS column shows what the code is written to do, not what has been seen working: treat every macOS entry as unconfirmed until someone with a Mac reports back.
 
-Not in 0.2.0 on any system: VST2 and AU plugins, and LV2 on Windows and macOS; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
+Not in 0.3.0 on any system: VST2 and AU plugins, and LV2 on Windows and macOS; sidechain inputs; plugin delay compensation (parallel paths through plugins with different latency are not time-aligned); undo and redo; re-reading a plugin's channel layout after it changes.
 
 ## Having trouble?
 
