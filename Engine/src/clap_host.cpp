@@ -154,7 +154,7 @@ class ClapPlugin : public Plugin {
     host.name = "Rigorous";
     host.vendor = "Rigorous";
     host.url = "";
-    host.version = "0.2.0";
+    host.version = "0.3.0";
     host.get_extension = [](const clap_host_t*, const char* id) -> const void* {
       static const clap_host_thread_check_t tc = {
           [](const clap_host_t*) { return currentThreadId() == g_mainThreadId.load(); },

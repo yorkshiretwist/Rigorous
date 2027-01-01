@@ -5,6 +5,33 @@ on a commit that is on `main` (see [CONTRIBUTING.md](CONTRIBUTING.md#making-a-re
 file or anything else on `main` never builds one. The section whose heading is `## <version>`
 (for example `## 0.1.0 - 2026-12-08`) becomes the release notes for the tag `v<version>`.
 
+## 0.3.0 - 2027-01-01
+
+### What's new
+
+- **Plugin tags**: most plugins are tagged automatically (Reverb, Delay, Amp, Synth and more). Browse the plugin list by tag, search for tags, or filter by one or more with **+ Tag**.
+- **Your own tags**: right-click a plugin, or several selected ones, to add and remove tags. **View > Plugin tags...** manages them, and imports tags from OwlPlug and REAPER.
+- **Message bar**: messages now appear in the bar along the bottom instead of popping up over the canvas. **Recent messages** lists earlier ones.
+- **Plugin list tabs** are now Recent, Tag, Developer and Folder. The Type tab is gone: use the **Instrument** tag instead.
+- **Something is hidden in Rigorous.** Once you have found it, you can also make themes of your own.
+- **Linux is tested**: the author has used Rigorous on Linux to play a gig.
+
+The first time you start this version, Rigorous scans all your plugins again to read their categories. This happens once.
+
+Projects saved in earlier versions open as before. This is still an early release, and the macOS build is still **untested** and has no plugin windows.
+
+### Downloading and installing
+
+- **Windows**: download `Rigorous-0.3.0-windows-portable.exe` and double-click it. The exe is not code signed, so SmartScreen warns: choose **More info**, then **Run anyway**.
+- **Linux (64-bit)**: download `Rigorous-0.3.0-linux-x64.AppImage`, make it executable (`chmod +x Rigorous-*.AppImage`) and run it. If it won't start, try `./Rigorous-*.AppImage --appimage-extract-and-run`.
+- **macOS** (untested): download `Rigorous-0.3.0-macos-arm64.zip` (Apple silicon) or `Rigorous-0.3.0-macos-x64.zip` (Intel), unzip, and move `Rigorous.app` to Applications. The app is not notarized: the first time, right-click it and choose **Open**. If macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/Rigorous.app`.
+
+The checksums of every file are listed below and in `SHA256SUMS.txt`. You can also check a download was built by this repository's workflow with `gh attestation verify <file> --repo yorkshiretwist/Rigorous`.
+
+### Having trouble?
+
+Open an issue on this repo with your OS, the plugin's name and format (VST3, CLAP or LV2), what you did, and the engine log if you can (Help > View engine log).
+
 ## 0.2.0 - 2026-12-29
 
 ### What's new

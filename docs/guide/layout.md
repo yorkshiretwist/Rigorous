@@ -23,7 +23,7 @@ Choose **View > Auto layout**. Rigorous arranges the nodes **left to right** wit
 - **Input devices** (audio and MIDI) always go in the left-hand column and **output devices** in the right-hand column, so your signal reads like a sentence: in on the left, out on the right.
 - It tries to keep wires short and avoid crossing them, so a node's position follows what it is connected to.
 
-> **Tip:** Auto layout moves every node, so use it when things have got messy, then nudge by hand. Because there is no undo in 0.2.0, save first (**Ctrl+S**) if you like your current arrangement.
+> **Tip:** Auto layout moves every node, so use it when things have got messy, then nudge by hand. Because there is no undo in 0.3.0, save first (**Ctrl+S**) if you like your current arrangement.
 
 ## Zoom
 
