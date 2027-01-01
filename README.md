@@ -6,7 +6,7 @@ It is built for live rigs and sound design where you want a few plugins wired ex
 
 > **Version 0.2.0 is an early release.** Windows is the most complete and the most tested. Linux also has plugin windows (X11, so it has had less testing). **macOS is untested**: the author has no Mac, so the macOS build is compiled and started by the automated build but has never been used by a person. It is meant to run the engine, audio (CoreAudio), MIDI (CoreMIDI) and plugins, but nothing on macOS is confirmed to work, and **plugin windows are not available there yet** (you would edit plugins from the parameter list in the side panel). Reports from Mac users are very welcome. See [What works on each system](#what-works-on-each-system).
 
-![Rigorous: a MIDI keyboard wired to two plugins, a plugin chain wired to Main out, a MIDI wire selected with its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
+![Rigorous: a MIDI keyboard wired to a chord plugin, then a synth, then Main out, with a MIDI wire selected, its filters on the right, and an audio monitor open on Main out](docs/images/canvas.png)
 
 *AI USED*: Claude Code was used to write this app and its documentation. Please open an issue if you find errors, omissions or anything that needs clarifying.
 

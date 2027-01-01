@@ -19,4 +19,4 @@ The pictures in `docs/images` are taken from the running app by `capture.mjs`, s
 
 Every shot is taken with no dialog open in front of it, and pictures of a panel are cropped to their content. Look at each new picture next to the paragraph that uses it before committing.
 
-Things the script cannot do: plugin windows are native windows that the debug port cannot see, and `crash-engine.png` (the "A plugin crashed" message) is not retaken.
+Things the script cannot do: plugin windows are native windows that the debug port cannot see, `crash-engine.png` (the "A plugin crashed" message) is not retaken, and `canvas.png` and `canvas2.png` (in the main README) show separate windows over the main one, so they are put together by hand.
