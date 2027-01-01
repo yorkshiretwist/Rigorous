@@ -261,18 +261,20 @@ try {
     await settle(async () => (await c.ev(row)).warn.startsWith('The folder'), false);
     console.log('ok: a folder that is away for a while');
 
-    // a folder that cannot be written to (root, as in some containers, can write anywhere)
-    if (!process.getuid || process.getuid() !== 0) {
+    // a folder that cannot be written to (root, and the account on GitHub's Windows machines, can write anywhere)
+    {
       const lock = (on) => (process.platform === 'win32' ? execFileSync('icacls', [mine, ...(on ? ['/deny', '*S-1-1-0:(WD,AD)'] : ['/remove:d', '*S-1-1-0'])], { stdio: 'ignore' }) : chmodSync(mine, on ? 0o555 : 0o755));
       lock(true);
-      try {
+      let locked = true;
+      try { writeFileSync(path.join(mine, 'probe'), ''); rmSync(path.join(mine, 'probe')); locked = false; } catch { /* as it should be */ }
+      if (locked) try {
         await press(c, 'ctLoad');
         await settle(async () => { const r = await c.ev(row); return [r.copy, r.warn.startsWith('Rigorous cannot save files in this folder, so a theme cannot be copied to it.')]; }, [false, true]);
         assert.equal(await skin(c), 'custom:Forest copy', 'its themes still work');
-      } finally { lock(false); }
+      } finally { lock(false); } else lock(false);
       await press(c, 'ctLoad');
       await settle(async () => (await c.ev(row)).copy, true);
-      console.log('ok: a folder that cannot be written to');
+      console.log(locked ? 'ok: a folder that cannot be written to' : 'skipped: a folder that cannot be written to (this account can write anywhere)');
     }
 
     await press(c, 'ctStop');
@@ -310,7 +312,7 @@ try {
       delete r.items;
       assert.deepEqual(Object.entries(r).filter(([, x]) => x < 4.5), [], t.name + ': hard to read');
       await c.ev('document.body.click()');
-      assert.deepEqual(await c.ev("[...document.querySelectorAll('.menubar *,.toolbar *,.side *,.msgbar *')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX!=='visible').map(e=>e.className||e.id||e.tagName)"), [], t.name + ': something is cut off');
+      assert.deepEqual(await c.ev("[...document.querySelectorAll('.menubar *,.toolbar *,.side *,.msgbar *')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX!=='visible').map(e=>(e.className||e.id||e.tagName)+' '+e.scrollWidth+'>'+e.clientWidth+' '+e.textContent.slice(0,300))"), [], t.name + ': something is cut off');
     }
     console.log('ok: all ' + themes.length + ' themes load their fonts and pictures, can be read, and cut nothing off');
   });

@@ -109,11 +109,12 @@ test('the help file: written once, brought up to date, and left alone if the use
 });
 
 test('a folder that cannot be written to: its themes work, and nothing is put in it', async (t) => {
-  if (process.getuid && process.getuid() === 0) return t.skip('root can write anywhere');
   const root = make(t, { mine: { 'theme.json': '{"name":"Mine","base":"dark"}', 'theme.css': '' } });
   const win = process.platform === 'win32', lock = (on) => (win ? execFileSync('icacls', [root, ...(on ? ['/deny', '*S-1-1-0:(WD,AD)'] : ['/remove:d', '*S-1-1-0'])], { stdio: 'ignore' }) : fs.chmodSync(root, on ? 0o555 : 0o755));
   lock(true);
   try {
+    // root, and the account on GitHub's Windows machines, can write to a locked folder
+    try { fs.writeFileSync(path.join(root, 'probe'), ''); fs.rmSync(path.join(root, 'probe')); return t.skip('this account can write anywhere'); } catch { /* as it should be */ }
     const r = await themes.custom(root, { check: true, create: true, help });
     assert.deepStrictEqual([r.themes.map((x) => x.name), r.why, r.writable, r.helped], [['Mine'], '', false, false]);
     await assert.rejects(themes.copy(path.join(dir, 'forest'), root), /EPERM|EACCES/);

@@ -585,7 +585,7 @@ svg.wires path.ghost{opacity:.3}
 .msgbar{position:relative;z-index:20;display:flex;align-items:center;gap:10px;height:31px;padding-right:10px;border-top:1px solid var(--line);color:var(--mute);font-size:12px}
 .mb-say{flex:1;min-width:0;align-self:stretch;display:flex;align-items:center}
 .mb-label{flex:none;align-self:stretch;display:flex;align-items:center;padding:0 10px;font-weight:600;background:var(--mc);color:var(--onsel)}
-.mb-text{min-width:0;padding-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mb-text{flex:1;min-width:0;padding-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mb-label:not([hidden])+.mb-text{color:var(--fg)}
 .mb-label[hidden],.mb-more[hidden],.mb-list[hidden]{display:none}
 .mb-time,.mb-list time{flex:none;font-variant-numeric:tabular-nums}
