@@ -214,7 +214,17 @@ jobs:
           echo "App: $APP"
           xvfb-run -a node tests/app-smoke.mjs "$APP"
           xvfb-run -a node tests/app-tags.mjs "$APP"
+          xvfb-run -a node tests/app-messages.mjs "$APP"
+          xvfb-run -a node tests/app-themes.mjs "$APP"
           xvfb-run -a node tests/app-tag-window.mjs "$APP"
+
+      - name: Theme test in the packaged app (Windows and macOS)
+        if: runner.os != 'Linux'
+        timeout-minutes: 5
+        run: |
+          APP=$(find App/dist -type f \( -path '*/win-unpacked/Rigorous.exe' -o -path '*/mac-arm64/Rigorous.app/Contents/MacOS/Rigorous' \) | head -1)
+          echo "App: $APP"
+          node tests/app-themes.mjs "$APP"
 
       - name: Upload the app
         uses: actions/upload-artifact@v7

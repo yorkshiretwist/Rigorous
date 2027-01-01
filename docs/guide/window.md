@@ -16,7 +16,7 @@ Here is the whole window, with each area labelled below.
 | **Plugin list** | Left | Every plugin Rigorous found. Drag from here onto the canvas. |
 | **Canvas** | Middle | Your plugins and the wires between them. |
 | **Properties panel** | Right | Details and settings for whatever is selected. |
-| **Status bar** | Bottom | What is selected, what Rigorous just did, and how many plugins and wires you have. |
+| **Status bar** | Bottom | What just happened, and a list of recent messages. |
 
 ## The menus
 
@@ -51,7 +51,7 @@ New, open, save, **Recent files** (a fly-out of the projects you opened most rec
 - **Documentation** opens this site in your web browser.
 - **GitHub repository** opens the project's home, where you can download new versions and report problems.
 - **View engine log...** shows Rigorous's log, which is useful if you need to report a problem. See [Troubleshooting](troubleshooting.md#the-engine-log).
-- **About Rigorous** shows the version.
+- **About Rigorous** shows the version, and perhaps more.
 
 > **Tip:** You can open any menu from the keyboard: hold **Alt** and press **F**, **V**, **E** or **H**. The underlined letters show which key does what. Use the arrow keys to move around.
 
@@ -72,4 +72,16 @@ Both side panels can be **resized** by dragging the thin bar between them and th
 
 ## The status bar
 
-The bar along the bottom shows a colour key (orange = audio wire, teal = MIDI wire), what is selected or what Rigorous has just done ("All notes off sent to every plugin", for example), and the number of plugins and wires.
+The bar along the bottom shows the latest message and when it appeared. Most say what Rigorous has just done ("All notes off sent to every plugin", for example).
+
+A message that needs your attention has a coloured label at the left, which pulses twice:
+
+- **Green**: good news, such as a device that has been connected again.
+- **Orange**: a warning, such as an audio glitch or a device that was disconnected.
+- **Red**: something failed.
+
+A labelled message stays for at least 8 seconds unless another labelled one replaces it. While Rigorous is waiting for a disconnected audio device, that message comes back after any others until the device returns.
+
+Click **Recent messages** at the right end to see the last 50 messages, newest first. Click elsewhere or press **Escape** to close the list. It is emptied when you close Rigorous.
+
+If you turn on **Reduce motion** in **Preferences**, the labels don't pulse.

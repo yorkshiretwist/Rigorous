@@ -1,5 +1,5 @@
 // Electron main process: starts the audio engine, bridges it to the renderer, and owns files, settings and the window.
-const { app, BrowserWindow, ipcMain, dialog, Menu, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, protocol, screen, shell } = require('electron');
 
 // Linux: Chromium runs with its normal defaults (sandbox and GPU on), the same as the MIDI Toolbox app, which draws fine on the
 // same machines. These are opt-in fallbacks for systems where that fails: RIGOROUS_NO_GPU=1 turns off GPU compositing, and
@@ -15,6 +15,10 @@ const readline = require('node:readline');
 const { spawn } = require('node:child_process');
 const logs = require('./logs.js');
 const tagfile = require('./tagfile.js');
+const themes = require('./themes.js');
+
+// the user's own themes (see themes.js): a proper address, so that a stylesheet can name a picture beside it
+protocol.registerSchemesAsPrivileged([{ scheme: 'rigorous-theme', privileges: { standard: true, secure: true, corsEnabled: true } }]);
 
 let win = null;
 let engine = null;
@@ -22,6 +26,8 @@ let nextId = 1;
 const pending = new Map();
 let readyResolve;
 const ready = new Promise((r) => { readyResolve = r; });
+let themedResolve;
+const themed = new Promise((r) => { themedResolve = r; });  // the page has put on the theme in use
 let dirty = false;
 let forceQuit = false;
 let quitting = false;          // the app is closing: an engine that ends then is not a crash
@@ -145,7 +151,7 @@ function createWindow() {
   win = new BrowserWindow({
     show: false,
     width: 1480, height: 920, minWidth: 900, minHeight: 600,
-    backgroundColor: '#101216', title: 'Rigorous', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
+    backgroundColor: themes.windowColour(readSettings()), title: 'Rigorous', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   // The monitors and the Performance window are windows of their own (the page opens them with window.open), so they can be moved
@@ -155,7 +161,7 @@ function createWindow() {
     return {
       action: 'allow',
       overrideBrowserWindowOptions: {
-        autoHideMenuBar: true, backgroundColor: '#101216', icon: path.join(__dirname, 'icon.png'), minWidth: 300, minHeight: 180,
+        autoHideMenuBar: true, backgroundColor: themes.windowColour(readSettings()), icon: path.join(__dirname, 'icon.png'), minWidth: 300, minHeight: 180,
         webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
       },
     };
@@ -183,12 +189,12 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => note('loaded ' + win.webContents.getURL()));
   app.on('child-process-gone', (e, d) => note('child-process-gone ' + d.type + ' ' + d.reason));
   win.loadFile(uiIndex());
-  // Show the main window once the engine has started and the page has loaded (or after 20 s regardless, so a stuck engine never hides it).
+  // Show the main window once the engine has started and the page has loaded and has its theme on (or after 20 s regardless, so a stuck engine never hides it).
   const loaded = new Promise((r) => win.webContents.once('did-finish-load', r));
   let shown = false;
   const reveal = () => { if (shown || !win || win.isDestroyed()) return; shown = true; win.show(); win.focus(); closeSplash(); };
   ready.then(() => splashText('Loading the interface...'));
-  Promise.all([ready, loaded]).then(reveal);
+  Promise.all([ready, loaded, themed]).then(reveal);
   setTimeout(reveal, 20000);
   win.on('close', (e) => {
     if (forceQuit || !dirty) return;
@@ -256,6 +262,26 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('settings:get', () => readSettings());
   ipcMain.handle('settings:set', (e, s) => { fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2)); return true; });
+  const ownThemes = path.join(path.dirname(uiIndex()), 'themes');
+  const themeHelp = () => fs.readFileSync(path.join(ownThemes, 'how-to-make-a-theme.txt'), 'utf8');
+  ipcMain.handle('themes:list', () => themes.list(ownThemes, (id, why) => { if (logStream) logStream.write('[main] theme ' + id + ' left out: ' + why + '\n'); }));
+  // The user's own themes. The page says which folder; only files in that one are served.
+  let themeDir = '';
+  ipcMain.handle('themes:custom', (e, dir, o) => { themeDir = dir || ''; return themes.custom(themeDir, { ...o, help: themeHelp() }); });
+  // a theme's id: a built-in one's folder, or custom:<folder>
+  ipcMain.handle('themes:copy', (e, id) => {
+    const own = id.startsWith('custom:'), folder = id.slice(own ? 7 : 0);
+    if (!themeDir || !folder || folder !== path.basename(folder) || folder.startsWith('.')) throw new Error('no such theme');
+    return themes.copy(path.join(own ? themeDir : ownThemes, folder), themeDir);
+  });
+  ipcMain.handle('themes:help', () => themeHelp());
+  protocol.handle('rigorous-theme', async (q) => {
+    const f = q.method === 'GET' ? await themes.serve(themeDir, q.url) : null;
+    if (!f) return new Response(null, { status: 404 });
+    // (fonts are refused without Access-Control-Allow-Origin)
+    return new Response(f.data, { headers: { 'Content-Type': f.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*' } });
+  });
+  ipcMain.handle('app:themed', () => themedResolve());
   // The user's plugin tags (see tagfile.js). A folder of '' means the default one.
   const where = () => ({ packaged: app.isPackaged, platform: process.platform, execPath: process.execPath, env: process.env, userData: app.getPath('userData') });
   ipcMain.handle('tags:load', (e, o) => tagfile.load(where(), o));

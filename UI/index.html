@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' rigorous-theme:; img-src 'self' data: rigorous-theme:; font-src 'self' rigorous-theme:; script-src 'self'">
 <title>Rigorous</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="themes/base.css">
 </head>
 <body>
-<div class="notice" id="notice" role="status" hidden></div>
 <div class="win" id="appwin">
   <div class="menubar" id="menubar" role="menubar"><button class="btn danger" id="tbPanic" title="Panic: send all notes off to every plugin" style="order:99;margin-left:auto;padding:1px 10px;font-size:11.5px"><u class="mn">P</u>anic</button></div>
   <div class="toolbar">
@@ -38,7 +38,12 @@
     <button class="btn panebtn" id="tglSide" aria-pressed="true" title="Show or hide the plugin list" aria-label="Toggle plugin list">&#9664;</button>
     <button class="btn panebtn r" id="tglInsp" aria-pressed="true" title="Show or hide the selection editor" aria-label="Toggle selection editor">&#9654;</button>
   </div>
-  <div class="legend"><span><span class="sw" style="background:var(--audio)"></span>Audio wire</span><span><span class="sw" style="background:var(--midi)"></span>MIDI wire</span><span>Click a wire or its chip to edit it; Delete removes the selected wire.</span></div>
+  <div class="msgbar" id="msgbar">
+    <span class="mb-say" id="msgsay" role="status"><span class="mb-label" id="msglabel" hidden></span><span class="mb-text" id="msgtext"></span></span>
+    <span class="mb-time" id="msgtime"></span>
+    <button type="button" class="mb-more" id="msgmore" aria-expanded="false" aria-controls="msglist" hidden>Recent messages</button>
+    <ul class="mb-list" id="msglist" tabindex="0" aria-label="Recent messages" hidden></ul>
+  </div>
 </div>
 <div class="modal" id="cdlg" role="alertdialog" aria-modal="true" aria-labelledby="ctitle">
   <div class="win" style="width:min(420px,100%)">

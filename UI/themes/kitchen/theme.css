@@ -1,0 +1,24 @@
+@font-face{font-family:'Lobster';font-weight:400;src:url(lobster-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Lobster';font-weight:400;src:url(lobster-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Nunito';font-weight:400 700;src:url(nunito-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Nunito';font-weight:400 700;src:url(nunito-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-skin]{--bg:#e9e2d3;--panel:#f4eee2;--panel2:#fffdf8;--line:#b8ab94;--fg:#2a2620;--mute:#5d5344;--audio:#b3391b;--midi:#1f6474;--sel:#1f3f77;--bad:#ad2018;--ok:#2f6b35;--btn:#fffdf8;--inset:#fffefa;--onsel:#fff;--selw:#1f3f77;--display:'Lobster',cursive;--body:'Nunito',sans-serif;--hd:#fdfcf8;--hdfg:#1f3f77;--hdio:#dcebe6;--hdbyp:#ffe0a8;--star:#b3391b}
+:root[data-skin] .canvas{background:url(kitchen.webp) 50% 50%/cover no-repeat #e9e2d3}
+:root[data-skin] :is(.side,.insp,.toolbar,.menubar,.msgbar){background:linear-gradient(#fffaf0b8,#fffaf0b8),url(tiles.webp) 0 0/520px}
+:root[data-skin] :is(.menubar .mtop,.msgbar>:not(.mb-list,.mb-label)){color:#fff6e6;--fg:#fff6e6;--mute:#fff6e6}
+:root[data-skin] :is(.menubar,.msgbar){background:linear-gradient(#3a1c0a99,#3a1c0a99),url(wood.webp) 0 0/460px}
+:root[data-skin] .menubar{border-bottom:3px solid #2c1608}
+:root[data-skin] .msgbar{border-top:3px solid #2c1608}
+:root[data-skin] .mb-more{color:#fff6e6}
+:root[data-skin] .menubar .mtop{font-size:15px;letter-spacing:.03em}
+:root[data-skin] .node{border:3px solid #1f3f77;border-radius:14px;background:linear-gradient(150deg,#fff,#efece4);box-shadow:inset 0 2px 3px #fff,inset 0 -3px 5px #0000001f,0 9px 16px #2a1a0a77}
+:root[data-skin] .node .hd{height:31px;border-radius:11px 11px 0 0;border-bottom:2px solid #1f3f7755;padding-left:12px;font-size:16px;font-weight:400;letter-spacing:.02em}
+:root[data-skin] .node .ft{padding:4px 8px 6px 12px}
+:root[data-skin] .node.sel{border-color:#c23a1e;box-shadow:0 0 0 3px #c23a1e66,inset 0 2px 3px #fff,0 10px 20px #2a1a0a99}
+:root[data-skin] h3{font-size:18px;font-weight:400;color:#1f3f77}
+:root[data-skin] .btn{border-radius:9px;box-shadow:0 1px 2px #0003}
+:root[data-skin] .panebtn{border-radius:0}
+:root[data-skin] svg.wires path.audio:not(.hit){stroke:#d2492a;stroke-width:9}
+:root[data-skin] svg.wires path.midi:not(.hit){stroke:#1f7f93;stroke-width:7}
+:root[data-skin] svg.wires path.div{stroke:#fff;stroke-width:2.5;stroke-dasharray:6 5}
+:root[data-skin] svg.wires{filter:drop-shadow(0 4px 3px #2a1a0a88)}

@@ -9,9 +9,9 @@ const NAME = 'plugin-tags.json';
 const LIMIT_MS = 10000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function limited(work) {
+function limited(work, ms = LIMIT_MS) {
   let t;
-  return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('the folder does not answer')), LIMIT_MS); })]).finally(() => clearTimeout(t));
+  return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('the folder does not answer')), ms); })]).finally(() => clearTimeout(t));
 }
 
 // The folder the user sees Rigorous in. The Windows portable exe and the AppImage unpack themselves somewhere temporary, so they say
@@ -125,4 +125,4 @@ async function findReaper(where) {
   return null;
 }
 
-module.exports = { reaperDirs, readReaper, findReaper, NAME, programDir, defaultDir, load, inspect, save };
+module.exports = { reaperDirs, readReaper, findReaper, NAME, programDir, defaultDir, load, inspect, save, limited, canWrite };

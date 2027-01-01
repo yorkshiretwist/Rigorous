@@ -1,0 +1,119 @@
+HOW TO MAKE A THEME FOR RIGOROUS
+
+Rigorous put this file here because you chose this folder for your
+custom themes. The themes that come with Rigorous are not in this
+folder, so nothing you do here can break them.
+
+
+1. QUICK START
+
+  1. In Rigorous, open View > Preferences and pick a theme you like from
+     the Theme list. (Dark and Light cannot be copied.)
+  2. Press "Copy this theme here". A copy of the theme appears in this
+     folder, and Rigorous starts using it.
+  3. In the copy's folder, open theme.json in a text editor and change
+     the name.
+  4. Open theme.css and change some colours.
+  5. In Preferences, press "Reload" each time you save a change.
+
+If a theme makes Rigorous impossible to use, press Ctrl+Alt+D to go back
+to Dark. (Ctrl+Alt+Shift+D does the same.)
+
+
+2. WHAT IS IN A THEME
+
+Each theme is one folder:
+
+  my-theme/
+    theme.json       its name, and whether it is dark or light
+    theme.css        its colours, fonts and pictures
+    background.webp  any pictures it uses (.webp .png .jpg .svg)
+    myfont.woff2     any fonts it uses (.woff2 .woff .ttf .otf)
+
+theme.json looks like this:
+
+  { "name": "My theme", "base": "dark" }
+
+"base" is "dark" or "light". Rigorous uses it for anything your theme
+does not set. Use "light" for dark text on pale panels.
+
+You can call the folder what you like. If you rename the folder of the
+theme you are using, press "Reload" and pick it from the list again.
+
+
+3. COLOURS
+
+The main colours are near the start of theme.css, after any fonts. You
+can make a whole theme by changing only these:
+
+  :root[data-skin]{
+    --bg:      #101216;  /* behind everything */
+    --panel:   #181b21;  /* side panels, menus and plugins */
+    --panel2:  #1f232b;  /* raised parts and menus */
+    --line:    #2b303a;  /* borders */
+    --fg:      #e7e9ee;  /* main text */
+    --mute:    #8d95a3;  /* quieter text */
+    --btn:     #14171c;  /* buttons */
+    --inset:   #0e1013;  /* boxes you type in */
+    --sel:     #7fa6ff;  /* whatever is selected */
+    --onsel:   #0b0d12;  /* text on top of the selected colour */
+    --audio:   #f0a73a;  /* audio wires and ports */
+    --midi:    #43c6ac;  /* MIDI wires and ports */
+    --ok:      #6fcf8f;  /* running, done */
+    --bad:     #ef6a62;  /* problems */
+    --hd:      #2a3040;  /* a plugin's title bar */
+    --hdfg:    #ffffff;  /* text on a plugin's title bar */
+  }
+
+
+4. PICTURES
+
+Put the picture in your theme's folder and use its file name:
+
+  :root[data-skin] .canvas{
+    background: url(background.webp) center / cover no-repeat;
+  }
+
+For a texture on the panels, menu bar, toolbar and message bar:
+
+  :root[data-skin] :is(.side,.insp,.menubar,.toolbar,.msgbar){
+    background: linear-gradient(#000000b0,#000000b0), url(texture.webp);
+  }
+
+The linear-gradient lays a see-through colour over the picture so that
+text stays readable. The last two characters are its strength, from 00
+(clear) to ff (solid).
+
+
+5. FONTS
+
+Put the font file in your theme's folder, then add:
+
+  @font-face{ font-family:"My font"; src:url(myfont.woff2); }
+  :root[data-skin]{ --body:"My font",sans-serif;
+                    --display:"My font",sans-serif; }
+
+--body is for most text and --display is for headings.
+
+
+6. PARTS OF THE WINDOW
+
+  .menubar       menu bar          .side     left panel
+  .toolbar       toolbar           .insp     right panel
+  .msgbar        message bar       .canvas   the plugin canvas
+  .node          a plugin          .node.sel the selected plugin
+  .node .hd      its title bar     .btn      a button
+  svg.wires path.audio   audio wires
+  svg.wires path.midi    MIDI wires
+
+
+7. GOOD TO KNOW
+
+  * Themes change Rigorous only, never the windows of your plugins.
+  * A theme cannot run programs or load anything from the internet.
+    Everything it uses must be in its own folder.
+  * Avoid busy or colourful pictures behind the wires: wires are hard to
+    follow on them.
+  * If a theme cannot be read, Rigorous uses Dark and tells you why.
+  * To share a theme, zip its folder. To add one, unzip it here.
+  * Only share pictures and fonts you have the right to share.

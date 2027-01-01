@@ -222,7 +222,7 @@ try {
   const newer = JSON.stringify({ format: 'rigorous-plugin-tags', version: 9, plugins: [] });
   writeFileSync(path.join(other, NAME), newer);
   await run('newer', { settings: { tagFolder: other }, cache: cacheOf(plugins) }, async (c) => {
-    assert.match(await c.ev("document.getElementById('notice').textContent"), /newer version/);
+    assert.match(await c.ev("document.getElementById('msgbar').textContent"), /newer version/);
     assert.deepEqual((await listed(c)).Reverb, ['Zed Space', 'Zed Verb'], 'automatic tags still work');
     assert.equal(readFileSync(path.join(other, NAME), 'utf8'), newer);
     console.log('ok: a file from a newer version is left alone');
@@ -237,7 +237,7 @@ try {
     const old = { format: 'clap', uid: 'old', name: 'Old Entry', vendor: 'Rigorous', kind: 'Effect', path: at };
     await run('update', { settings: { scanPaths: [dir] }, cache: { [at]: { stamp: 'x', failed: false, plugins: [old] } } }, async (c) => {
       await until(c, "document.querySelector('#plist').textContent.includes('Instrument')", 'the scan after updating');
-      assert.equal(await c.ev("document.getElementById('notice').hidden||document.getElementById('notice').textContent"), 'Your plugins now have tags', 'it says what the scan was for');
+      assert.equal(await c.ev("document.getElementById('msgtext').textContent"), 'Your plugins now have tags', 'it says what the scan was for');
       assert.equal('Untagged' in (await listed(c)), false);
       console.log('ok: old results are scanned again by themselves');
     });

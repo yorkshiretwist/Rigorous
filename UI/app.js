@@ -4,7 +4,60 @@
   'use strict';
   var api=window.engine,host=window.host;
   function $(id){return document.getElementById(id)}
-  function say(m){var s=$('say');if(s)s.textContent=m}
+
+  // ---------- messages ----------
+  // The bar along the bottom shows the last message, and "Recent messages" lists the ones before it.
+  // say(text): something routine. note(level, label, text): something that needs noticing, with a coloured label that pulses.
+  // level: 'good', 'warn' or 'bad'. Options: keep: it is still going on, so it comes back after other messages until msgOver();
+  // key: replaces the last message with the same key in the list, for progress and other things that repeat.
+  var MSG_HOLD=8000,MSG_MAX=50;
+  var msgs=[],msgShown=null,msgKept=null,msgNext=null,msgTimer=0;
+  function say(m,o){msgAdd({level:'',label:'',text:String(m)},o)}
+  function note(level,label,m,o){msgAdd({level:level,label:label,text:String(m)},o)}
+  function fail(m){note('bad','Error',m)}
+  function msgAdd(x,o){
+    o=o||{};x.key=o.key;x.quiet=!!o.quiet;x.at=new Date();
+    var last=msgs[msgs.length-1];
+    if(x.key)msgs=msgs.filter(function(y){return y.key!==x.key});
+    else if(last&&last.text===x.text&&last.label===x.label)msgs.pop();
+    msgs.push(x);if(msgs.length>MSG_MAX)msgs.shift();
+    if(o.keep)msgKept=x;
+    // a routine message waits until one that needs noticing has been up for a while
+    if(!x.level&&msgTimer&&msgShown&&msgShown.level)msgNext=x;
+    else msgShow(x,true);
+    msgList();
+  }
+  function msgShow(x,isNew){
+    var lb=$('msglabel');
+    clearTimeout(msgTimer);msgTimer=0;msgNext=null;msgShown=x;
+    $('msgsay').setAttribute('aria-live',x&&x.quiet?'off':'polite');
+    lb.hidden=!x||!x.level;lb.textContent=x?x.label:'';lb.className='mb-label'+(x&&x.level?' lv-'+x.level:'');
+    $('msgtext').textContent=x?x.text:'';$('msgtext').title=x?x.text:'';
+    $('msgtime').textContent=x?msgTime(x):'';
+    if(!isNew)return;
+    if(x.level){void lb.offsetWidth;lb.classList.add('pulse')}
+    if(x.level||msgKept)msgTimer=setTimeout(function(){
+      msgTimer=0;
+      if(msgNext)msgShow(msgNext,true);
+      else if(msgKept&&msgShown!==msgKept)msgShow(msgKept);
+    },MSG_HOLD);
+  }
+  // what a kept message was about is over
+  function msgOver(){var k=msgKept;msgKept=null;if(k&&msgShown===k)msgShow(msgNext)}
+  function msgTime(x){return x.at.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+  function msgList(){
+    $('msgmore').hidden=!msgs.length;
+    if($('msglist').hidden)return;
+    $('msglist').innerHTML=msgs.slice().reverse().map(function(x){
+      return '<li'+(x.level?' class="lv-'+x.level+'"':'')+'><time>'+escapeHtml(msgTime(x))+'</time><span class="dot" aria-hidden="true"></span><span>'+(x.label?'<b>'+escapeHtml(x.label)+'</b> ':'')+escapeHtml(x.text)+'</span></li>'}).join('');
+  }
+  function msgOpen(on){
+    $('msglist').hidden=!on;$('msgmore').setAttribute('aria-expanded',on);
+    if(on){msgList();$('msglist').scrollTop=0}
+  }
+  $('msgmore').addEventListener('click',function(){msgOpen($('msglist').hidden)});
+  document.addEventListener('pointerdown',function(e){if(!$('msglist').hidden&&!e.target.closest('#msglist,#msgmore'))msgOpen(false)},true);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('msglist').hidden){e.preventDefault();e.stopImmediatePropagation();msgOpen(false);$('msgmore').focus()}},true);
 
   // ---------- state ----------
   var T={bpm:120,taps:[]},G={learn:{}};
@@ -84,9 +137,16 @@
     return '<button class="wb '+cls+(on?' on':'')+'" data-k="'+k+'" data-n="'+n.id+'" title="'+title+'" aria-label="'+label+'"'+(k!=='delete'?' aria-pressed="'+on+'"':'')+'><svg viewBox="0 0 24 24">'+svgp+'</svg>'+(m?'<span class="map"></span>':'')+'</button>';
   }
   function guiBtn(n){return '<button class="gear'+(n.guiOpen?' on':'')+'" data-k="gui" data-n="'+n.id+'" title="'+(n.guiOpen?'Close':'Open')+' plugin window" aria-label="Plugin window" aria-pressed="'+n.guiOpen+'"><svg viewBox="0 0 24 24">'+P_GUI+'</svg></button>'}
+  // For themes: each plugin gets its own small tilt (--tilt, 1.5 to 4.5 either way) and place in a texture (--gx, --gy), always the same for the same plugin.
+  function nodeLook(d,id){
+    var h=7;for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))%233280;
+    function r(){h=(h*9301+49297)%233280;return h/233280}
+    r();d.style.setProperty('--tilt',((r()<.5?-1:1)*(1.5+r()*3)).toFixed(2));
+    d.style.setProperty('--gx',-Math.round(r()*400)+'px');d.style.setProperty('--gy',-Math.round(r()*400)+'px');
+  }
   function renderNode(n){
     var d=els[n.id];
-    if(!d){d=document.createElement('div');d.dataset.id=n.id;d.style.left=n.x+'px';d.style.top=n.y+'px';stage.appendChild(d);els[n.id]=d;front(d)}
+    if(!d){d=document.createElement('div');d.dataset.id=n.id;d.style.left=n.x+'px';d.style.top=n.y+'px';stage.appendChild(d);els[n.id]=d;front(d);nodeLook(d,n.id)}
     d.className='node'+(n.io?' io':'')+(n.missing?' missing':'')+(!n.power?(n.io?' devoff':' off'):'')+(n.bypass&&n.power?' byp':'')+(selNode===n.id||multi.indexOf(n.id)>-1?' sel':'');
     var btns=n.io?((n.id==='ain'||n.id==='aout'||n.id.indexOf('midi')===0)?'<div class="winbtns"><button class="wb pw'+(n.power?' on':'')+'" data-k="devpower" data-n="'+n.id+'" title="'+(n.power?'Turn this device off':'Turn this device on')+'" aria-label="Power" aria-pressed="'+!!n.power+'"><svg viewBox="0 0 24 24">'+P_PWR+'</svg></button><button class="wb" data-k="monitor" data-n="'+n.id+'" title="'+(n.id.indexOf('midi')===0?'MIDI':'Audio')+' monitor: watch this signal in its own window, even if nothing is wired to it" aria-label="'+(n.id.indexOf('midi')===0?'MIDI':'Audio')+' monitor"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></button></div>':''):'<div class="winbtns">'+(n.missing?'':wbtn(n,'power','Power',P_PWR,'pw')+wbtn(n,'bypass','Bypass',P_BYP,'by'))+wbtn(n,'delete','Delete',P_DEL,'x')+'</div>';
     var ctl='';
@@ -171,7 +231,7 @@
     var p={nodeId:n.eid,title:dispName(n),selfScale:!!n.selfDpi};if(fromMidi&&pref('centerGuis'))p.center=2;else if(n.guiPos&&pref('rememberWinPos')){p.x=n.guiPos[0];p.y=n.guiPos[1]}
     return api.call('plugin.guiOpen',p).then(function(r){n.guiOpen=true;
       if(r&&r.selfScale&&!n.selfDpi){n.selfDpi=true;settings.selfDpi=settings.selfDpi||{};settings.selfDpi[n.uid]=true;saveSettings();markDirty();say(dispName(n)+' scales its own window: remembered for next time')}
-      refresh(n)}).catch(function(e){say(e.message)});
+      refresh(n)}).catch(function(e){fail(e.message)});
   }
   // Parameters changed in the plugin's own window arrive as param.changed events: keep the list, the sliders and Bypass up to date.
   function setBypassFromParam(n,v){var b=v>=0.5;if(!!n.bypass===b)return;n.bypass=b;markDirty();renderNode(n);if(selNode===n.id)inspect();drawWires()}
@@ -692,7 +752,7 @@
         var n=newNode({id:saved.id,t:saved.title||desc.name,f:desc.format,gui:false,missing:1,path:desc.path,uid:desc.uid,error:e.message,x:saved.x,y:saved.y,ins:(saved.ports&&saved.ports.ins)||[],outs:(saved.ports&&saved.ports.outs)||[],name:saved.name||'',power:saved.power!==false,learn:saved.learn||{},state:saved.state});
         return n;
       }
-      say('Could not load '+desc.name+': '+e.message);return null;
+      fail('Could not load '+desc.name+': '+e.message);return null;
     });
   }
   // The next free "Name (2)" among the plugin names on the canvas.
@@ -724,7 +784,7 @@
       selNode=c.id;multi=[];selWire=null;
       drawWires();inspect();markDirty();
       say('Duplicated '+dispName(n)+' as '+dispName(c)+(from.length?' with '+from.length+' wire'+(from.length>1?'s':''):''));
-    }).catch(function(e){busy(false);if(btn)btn.disabled=false;say('Could not duplicate '+dispName(n)+': '+e.message)});
+    }).catch(function(e){busy(false);if(btn)btn.disabled=false;fail('Could not duplicate '+dispName(n)+': '+e.message)});
   }
   function crashedPlaceholder(saved,desc){
     return newNode({id:saved.id,t:saved.title||desc.name,f:desc.format,gui:false,missing:1,crashed:1,path:desc.path,uid:desc.uid,error:'',x:saved.x,y:saved.y,ins:(saved.ports&&saved.ports.ins)||[],outs:(saved.ports&&saved.ports.outs)||[],name:saved.name||'',power:saved.power!==false,learn:saved.learn||{},state:saved.state});
@@ -796,9 +856,9 @@
       var fch=document.getElementById('fch'),flo=document.getElementById('flo'),fhi=document.getElementById('fhi'),ftr=document.getElementById('ftr'),f=c.filter;
       function show(){fch.value=f.ch;flo.value=f.lo;fhi.value=f.hi;ftr.value=f.tr;['pc','cc','pb','notes'].forEach(function(k){document.getElementById('s-'+k).checked=f.allow[k]});keys()}
       function keys(){pianoShow(f);document.getElementById('ftro').textContent=(f.tr>0?'+':'')+f.tr+' semitones'}
-      pianoInit(f,function(lo,hi){f.lo=lo;f.hi=hi;show();drawWires();say('MIDI filters: '+(fsum(f)||'none'))});
+      pianoInit(f,function(lo,hi){f.lo=lo;f.hi=hi;show();drawWires();say('MIDI filters: '+(fsum(f)||'none'),{key:'filters'})});
       function save(){f.ch=fch.value;f.lo=+flo.value;f.hi=+fhi.value;if(f.lo>f.hi){if(this===flo)f.hi=f.lo;else f.lo=f.hi}f.tr=+ftr.value;
-        ['pc','cc','pb','notes'].forEach(function(k){f.allow[k]=document.getElementById('s-'+k).checked});show();drawWires();say('MIDI filters: '+(fsum(f)||'none'))}
+        ['pc','cc','pb','notes'].forEach(function(k){f.allow[k]=document.getElementById('s-'+k).checked});show();drawWires();say('MIDI filters: '+(fsum(f)||'none'),{key:'filters'})}
       [fch,flo,fhi,ftr].forEach(function(e){e.addEventListener('input',save)});
       ['pc','cc','pb','notes'].forEach(function(k){document.getElementById('s-'+k).addEventListener('change',save)});
       document.getElementById('freset').addEventListener('click',function(){c.filter=dflt();inspect();drawWires()});
@@ -1061,7 +1121,7 @@
     var had=drag;drag=null;
     if(had&&had.box){
       had.el.remove();
-      if(had.moved&&multi.length){selNode='';selWire=null;if(multi.length===1){selNode=multi[0];multi=[]}inspect();say(selNode?'Selected '+dispName(byId(selNode)):multi.length+' nodes selected. Drag one by its title bar to move them all.');drawWires();return}
+      if(had.moved&&multi.length){selNode='';selWire=null;if(multi.length===1){selNode=multi[0];multi=[]}inspect();say(selNode?'Selected '+dispName(byId(selNode)):multi.length+' nodes selected. Drag one by its title bar to move them all.',{key:'selected'});drawWires();return}
       multi=[];selNode='';selWire=null;inspect();drawWires();return;
     }
     if(had){if(had.n||had.rs||had.group)markDirty();drawWires()}
@@ -1074,7 +1134,7 @@
   // ---------- piano range control ----------
   var PK=(function(){var W=[0,2,4,5,7,9,11],g=[],w=0;for(var n=0;n<128;n++){var black=W.indexOf(n%12)<0;if(!black){g.push({b:false,l:w,r:w+1,c:w+.5});w++}else{g.push({b:true,l:w-.3,r:w+.3,c:w})}}return {g:g,w:w}})();
   function PNOTE(xu){var best=0,bd=1e9;for(var n=0;n<128;n++){var d=Math.abs(PK.g[n].c-xu);if(d<bd){bd=d;best=n}}return best}
-  function pianoSvg(){var wk='',bk='',W=PK.w;PK.g.forEach(function(k,i){if(!k.b)wk+='<rect class="pk w" data-n="'+i+'" x="'+k.l+'" y="0" width="1" height="40" fill="#e7e9ee" stroke="#0e1013" stroke-width=".07"/>';else bk+='<rect class="pk b" data-n="'+i+'" x="'+k.l+'" y="0" width=".6" height="24" fill="#14171c" stroke="#05070a" stroke-width=".05"/>'});
+  function pianoSvg(){var wk='',bk='',W=PK.w;PK.g.forEach(function(k,i){if(!k.b)wk+='<rect class="pk w" data-n="'+i+'" x="'+k.l+'" y="0" width="1" height="40"/>';else bk+='<rect class="pk b" data-n="'+i+'" x="'+k.l+'" y="0" width=".6" height="24"/>'});
     return '<svg viewBox="0 0 '+W+' 40" preserveAspectRatio="none" aria-hidden="true">'+wk+bk+'</svg>'}
   var pcur=null,pset=null;
   function pianoInit(f,setter){
@@ -1094,8 +1154,7 @@
     var a=PK.g[f.lo].l/PK.w*100,b=PK.g[f.hi].r/PK.w*100;
     var l=document.getElementById('phl'),h=document.getElementById('phh');
     var ks=document.querySelectorAll('#piano .pk');
-    for(var i=0;i<ks.length;i++){var n=+ks[i].getAttribute('data-n'),on=n>=f.lo&&n<=f.hi,w=ks[i].classList.contains('w');
-      ks[i].setAttribute('fill',on?(w?'#e7e9ee':'#14171c'):(w?'#4a4e57':'#2b2e35'))}
+    for(var i=0;i<ks.length;i++){var n=+ks[i].getAttribute('data-n');ks[i].classList.toggle('out',n<f.lo||n>f.hi)}
     l.style.left=a+'%';h.style.left=b+'%';
     document.getElementById('pdl').style.width=a+'%';document.getElementById('pdr').style.width=(100-b)+'%';
     l.setAttribute('aria-valuenow',f.lo);l.setAttribute('aria-valuetext',nn(f.lo));l.title='Lowest note: '+nn(f.lo);
@@ -1111,8 +1170,9 @@
   var popSet=[];
   function popSaved(key){try{var v=JSON.parse(localStorage.getItem('rigorous.pop.'+key));return v&&v.length===4&&v.every(isFinite)?v:null}catch(e){return null}}
   function syncPop(p){
-    var s=document.documentElement.dataset,t=p.doc.documentElement.dataset;
-    ['theme','cb','motion'].forEach(function(k){if(t[k]!==s[k]){if(s[k]===undefined)delete t[k];else t[k]=s[k]}});
+    var s=document.documentElement.dataset,t=p.doc.documentElement.dataset,css=themeHref();
+    if((p.doc.themeWant||'')!==css){setThemeCss(p.doc,css,function(){syncPop(p)});if(css)return}
+    ['theme','skin','cb','motion'].forEach(function(k){if(t[k]!==s[k]){if(s[k]===undefined)delete t[k];else t[k]=s[k]}});
   }
   function popWindow(key,w,h,onClose){
     var sv=popSaved(key),l,t;
@@ -1122,9 +1182,11 @@
     var pw=null;
     try{pw=window.open('','_blank','popup=yes,width='+w+',height='+h+',left='+l+',top='+t)}catch(e){pw=null}
     if(!pw)return null;
-    var links=[].map.call(document.querySelectorAll('link[rel=stylesheet]'),function(x){return '<link rel="stylesheet" href="'+x.href+'">'}).join('');
+    var links=[].map.call(document.querySelectorAll('link[rel=stylesheet]'),function(x){return '<link rel="stylesheet"'+(x.id?' id="'+x.id+'"':'')+' href="'+x.href+'">'}).join('');
     var d=pw.document;
     d.open();d.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rigorous</title>'+links+'</head><body class="popbody"></body></html>');d.close();
+    d.themeWant=themeHref();
+    pw.addEventListener('keydown',themeEscape,true);
     var rec={pw:pw,doc:d,gone:false};
     function finish(){
       if(rec.gone)return;rec.gone=true;
@@ -1188,7 +1250,7 @@
       function mv(ev){el.style.left=Math.max(0,Math.min(innerWidth-80,l0+ev.clientX-x0))+'px';el.style.top=Math.max(0,Math.min(innerHeight-40,t0+ev.clientY-y0))+'px'}
       function up(){tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up)}
       tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);e.preventDefault()});
-    api.call('monitor.start',{wire:c.id,kind:kind,lanes:m.lanes,ref:c.dev&&kind==='midi'?c.ref:undefined}).catch(function(e){say(e.message)});
+    api.call('monitor.start',{wire:c.id,kind:kind,lanes:m.lanes,ref:c.dev&&kind==='midi'?c.ref:undefined}).catch(function(e){fail(e.message)});
     say((kind==='midi'?'MIDI':'Audio')+' monitor opened in a new window');
     if(!monRun){monRun=true;setTimeout(monLoop,16)}
   }
@@ -1290,10 +1352,12 @@
       });
     }
   });
-  // colours for the waveform and meter canvases: very faint grid lines, and a dark green waveform on the light theme
+  // Colours for the waveform and meter canvases, from the --draw-... variables in styles.css, so that a theme can change them.
+  var MSTOPS=[[-60,'--draw-meter-low'],[-18,'--draw-meter-ok'],[-9,'--draw-meter-mid'],[-3,'--draw-meter-high'],[0,'--draw-meter-over'],[6,'--draw-meter-max']];
   function mcol(){
-    var light=document.documentElement.dataset.theme==='light',cs=getComputedStyle(document.documentElement);
-    return {grid:light?'rgba(22,26,33,.08)':'rgba(231,233,238,.07)',text:cs.getPropertyValue('--mute').trim()||'#8d95a3',track:light?'rgba(22,26,33,.09)':'#161a20',peak:light?'#161a21':'#e7e9ee',wave:light?(cs.getPropertyValue('--midi').trim()||'#067a66'):'#f0a73a',fg:light?'#161a21':'#e7e9eec0'};
+    var cs=getComputedStyle(document.documentElement);
+    function v(n){return cs.getPropertyValue(n).trim()}
+    return {grid:v('--draw-grid'),text:v('--mute'),track:v('--draw-track'),peak:v('--draw-peak'),wave:v('--draw-wave'),fg:v('--draw-fg'),stops:MSTOPS.map(function(s){return [s[0],v(s[1])]})};
   }
   function drawAudio(m,off){
     var cv=m.cv,ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return;
@@ -1331,10 +1395,10 @@
       if(db>=m.pk[L]){m.pk[L]=db;m.pkT[L]=now}else if(now-m.pkT[L]>1500)m.pk[L]=Math.max(db,m.pk[L]-20*dt);  // peak line held for 1.5 s
     }
   }
-  function meterGradient(ctx,x0,y0,x1,y1){
+  function meterGradient(ctx,stops,x0,y0,x1,y1){
     var gr=ctx.createLinearGradient(x0,y0,x1,y1);
-    function stop(db,c){gr.addColorStop((db-MDB_LO)/(MDB_HI-MDB_LO),c)}
-    stop(MDB_LO,'#1f9d55');stop(-18,'#34c759');stop(-9,'#d6e03a');stop(-3,'#f0a73a');stop(0,'#ef4a42');stop(MDB_HI,'#ff3b30');  // green, yellow from about -12, orange near -3, red above 0 dB
+    // unlike fillStyle, a gradient throws if it is given something that is not a colour: leave that stop out
+    stops.forEach(function(s){try{gr.addColorStop((s[0]-MDB_LO)/(MDB_HI-MDB_LO),s[1])}catch(e){}});
     return gr;
   }
   function drawMeter(m,off){
@@ -1354,7 +1418,7 @@
       var sel=[[MDB_HI,'+6'],[0,''],[-12,'-12'],[-24,'-24'],[-48,'-48'],[MDB_LO,'-∞']];
       sel.forEach(function(t,i){var x=Math.round(x0+bw*frac(t[0]))+.5;ctx.strokeStyle=C.grid;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+ph);ctx.stroke();
         ctx.fillStyle=C.text;ctx.textAlign=i===0?'right':i===sel.length-1?'left':'center';ctx.fillText(t[1],x,h-ax/2)});
-      var gr=meterGradient(ctx,x0,0,x0+bw,0);
+      var gr=meterGradient(ctx,C.stops,x0,0,x0+bw,0);
       for(var L=0;L<m.lanes;L++){
         var y=top+L*lh+(lh-th)/2;
         ctx.fillStyle=C.track;ctx.fillRect(x0,y,bw,th);
@@ -1365,7 +1429,7 @@
     }
     var scaleW=34,bwv=14,gap=8;
     ticks.forEach(function(t){var y=Math.round(top+ph*(1-frac(t[0])))+.5;ctx.fillStyle=C.text;ctx.textAlign='right';ctx.fillText(t[1],scaleW-6,y);ctx.strokeStyle=C.grid;ctx.beginPath();ctx.moveTo(scaleW-3,y);ctx.lineTo(w,y);ctx.stroke()});
-    var gv=meterGradient(ctx,0,top+ph,0,top);
+    var gv=meterGradient(ctx,C.stops,0,top+ph,0,top);
     for(var V=0;V<m.lanes;V++){
       var x=scaleW+gap+V*(bwv+gap/2),yv=top+ph*(1-frac(m.lv[V]));
       ctx.fillStyle=C.track;ctx.fillRect(x,top,bwv,ph);
@@ -1403,20 +1467,19 @@
     if(scanning)return;
     scanning=true;scanWhy=why||'';
     allScanPaths(function(p){
-      api.call('scan.start',{paths:p.defaults.map(function(x){return x.path}).concat(p.extra),force:!!force}).catch(function(e){scanning=false;say(e.message);if(scanWhy)notice(e.message);if(scanUi)scanUi.status(e.message)});
+      api.call('scan.start',{paths:p.defaults.map(function(x){return x.path}).concat(p.extra),force:!!force}).catch(function(e){scanning=false;fail(e.message);if(scanUi)scanUi.status(e.message)});
     });
-    say('Scanning for plugins...');
+    say(scanWhy?scanWhy+'...':'Scanning for plugins...',{key:'scan'});
   }
   api.on(function(name,p){
     if(name==='scan.progress'){
       var t=p.total?Math.round(p.done/p.total*100):0;
-      say('Scanning plugins: '+p.done+' of '+p.total);
-      if(scanWhy)notice(scanWhy+': '+p.done+' of '+p.total,true);
+      say((scanWhy||'Scanning plugins')+': '+p.done+' of '+p.total,{key:'scan',quiet:true});
       if(scanUi)scanUi.progress(t,p.done+' of '+p.total+(p.current?'  '+baseName(p.current):''));
     }else if(name==='scan.done'){
       scanning=false;setScanData(p);
-      if(scanWhy)notice('Your plugins now have tags');
-      say('Scan finished: '+p.plugins.length+' plugins'+(p.failed.length?', '+p.failed.length+' files failed':''));
+      if(scanWhy)note('good','Tags added','Your plugins now have tags');
+      say('Scan finished: '+p.plugins.length+' plugins'+(p.failed.length?', '+p.failed.length+' files failed':''),{key:'scan'});
       settings.scanned=true;saveSettings();
       if(scanUi)scanUi.done();
     }
@@ -1456,7 +1519,7 @@
   // The toolbar's audio status: green while all is well, amber for a while after a glitch or while a lost device is waited for.
   var glitchAt=0,clipAt=0,glitchTimer=0,glitchSaid=0;
   function updateAudioPill(){
-    if(!audioState.waiting&&$('notice').textContent.indexOf('Waiting for it')>-1)$('notice').hidden=true;
+    if(!audioState.waiting)msgOver();
     var p=$('audtxt'),pill=$('audpill'),dot=pill.querySelector('.dot'),now=Date.now(),n=audioState.glitches||0;
     pill.title='Audio and MIDI settings';
     if(!audioState.running){
@@ -1467,40 +1530,32 @@
     dot.style.background=now-Math.max(glitchAt,clipAt)<10000?'var(--audio)':'var(--ok)';
   }
   $('audpill').addEventListener('click',function(){openSettings()});
-  // A message at the bottom of the window about something that happened by itself. It takes no clicks and goes away after a while;
-  // one that is kept stays until the next message.
-  var noticeTimer=0;
-  function notice(m,keep){
-    var el=$('notice');clearTimeout(noticeTimer);
-    el.textContent=m;el.hidden=false;
-    if(!keep)noticeTimer=setTimeout(function(){el.hidden=true},8000);
-  }
   function onGlitch(p){
-    var now=Date.now(),m='',ms=function(v){return v.toFixed(v<10?1:0)+' ms'};
+    var now=Date.now(),m='',lb='Audio glitch',ms=function(v){return v.toFixed(v<10?1:0)+' ms'};
     audioState.glitches=p.total;
     if(p.slow||p.late||p.driver||p.invalid)glitchAt=now;
     if(p.clip)clipAt=now;
-    if(p.invalid)m=(p.bad||'A plugin')+' made invalid audio, which was muted';
-    else if(p.slow)m='Audio glitch: '+(p.slowest?p.slowest+' was the slowest plugin in a block that':'a block')+' took '+ms(p.worstMs)+' (the limit is '+ms(p.blockMs)+')';
-    else if(p.late)m='Audio glitch: the audio driver was held up for '+ms(p.gapMs);
-    else if(p.driver)m='Audio glitch: the audio driver reported a dropout';
-    else if(p.clip)m='Main out is too loud: it is clipping by '+p.clipDb.toFixed(1)+' dB';
-    if(m&&now-glitchSaid>10000){glitchSaid=now;notice(m)}
+    if(p.invalid){lb='Invalid audio';m=(p.bad||'A plugin')+' made invalid audio, which was muted'}
+    else if(p.slow)m=(p.slowest?p.slowest+' was the slowest plugin in a block that':'A block')+' took '+ms(p.worstMs)+' (the limit is '+ms(p.blockMs)+')';
+    else if(p.late)m='The audio driver was held up for '+ms(p.gapMs);
+    else if(p.driver)m='The audio driver reported a dropout';
+    else if(p.clip){lb='Clipping';m='Main out is too loud: it is clipping by '+p.clipDb.toFixed(1)+' dB'}
+    if(m&&now-glitchSaid>10000){glitchSaid=now;note('warn',lb,m)}
     updateAudioPill();clearTimeout(glitchTimer);glitchTimer=setTimeout(updateAudioPill,10100);
   }
   // The engine opens a lost device again by itself (Engine/src/watch.cpp); the page only shows what happened.
   function onAudioLost(p){
     audioState=Object.assign({},audioState,{running:false,waiting:!!p.reconnecting,device:p.device});updateAudioPill();ensureIo();
-    if(p.reason)notice(p.device+' was disconnected'+(p.reconnecting?'. Waiting for it to come back...':'. Audio is stopped.'),!!p.reconnecting);
+    if(p.reason)note('warn','Disconnected',p.device+' was disconnected'+(p.reconnecting?'. Waiting for it to come back...':'. Audio is stopped.'),{keep:!!p.reconnecting});
   }
-  function onAudioBack(p){audioState=p.status;updateAudioPill();ensureIo();notice(p.status.device+' is back: audio started again')}
+  function onAudioBack(p){audioState=p.status;updateAudioPill();ensureIo();note('good','Connected',p.status.device+' is back: audio started again')}
   function onMidiDevices(p){
     var was=function(n){return p.lost.indexOf(n)<0},add=function(open,enab){p.back.forEach(function(n){if(enab.indexOf(n)>-1&&open.indexOf(n)<0)open.push(n)});return open};
     AVAIL_IN=p.inputs;AVAIL_OUT=p.outputs;
     DEVS=add(DEVS.filter(was),ENAB_IN);DEVS_OUT=add(DEVS_OUT.filter(was),ENAB_OUT);
     ensureIo();
     var away=p.lost.filter(function(n){return p.back.indexOf(n)<0});
-    if(p.back.length)notice(p.back.join(', ')+(p.back.length===1?' is':' are')+' connected');else if(away.length)notice(away.join(', ')+(away.length===1?' was':' were')+' disconnected');
+    if(p.back.length)note('good','Connected',p.back.join(', ')+(p.back.length===1?' is':' are')+' connected');else if(away.length)note('warn','Disconnected',away.join(', ')+(away.length===1?' was':' were')+' disconnected');
   }
   api.on(function(name,p){
     if(name==='audio.glitch')onGlitch(p);
@@ -1595,19 +1650,19 @@
       if(i>-1)cur.splice(i,1);else cur.push(name);
       (out?EXTRA_OUT:EXTRA_IN).indexOf(name)<0&&(out?EXTRA_OUT:EXTRA_IN).push(name);  // keep the pane (and its wires) while it is off
       markDirty();
-      (out?setMidiOut(cur):setMidi(cur)).then(function(){say(devLabel(name,out?AVAIL_OUT:AVAIL_IN)+(i>-1?' turned off':(out?AVAIL_OUT:AVAIL_IN).indexOf(name)>-1?' turned on':' will turn on when it is plugged in'))}).catch(function(e){say(e.message)});
+      (out?setMidiOut(cur):setMidi(cur)).then(function(){say(devLabel(name,out?AVAIL_OUT:AVAIL_IN)+(i>-1?' turned off':(out?AVAIL_OUT:AVAIL_IN).indexOf(name)>-1?' turned on':' will turn on when it is plugged in'))}).catch(function(e){fail(e.message)});
       return;
     }
     var cfg=Object.assign({sampleRate:48000,bufferSize:512,useInput:true},settings.audio||{});
     if(id==='aout'){
       if(audioState.running||audioState.waiting){
-        api.call('audio.stop').then(function(st){audioState=st;updateAudioPill();ensureIo();markDirty();say('Audio stopped')}).catch(function(e){say(e.message)});
-      }else applyAudio(cfg).then(function(){say('Audio started')}).catch(function(e){say('Audio could not start: '+e.message)});
+        api.call('audio.stop').then(function(st){audioState=st;updateAudioPill();ensureIo();markDirty();say('Audio stopped')}).catch(function(e){fail(e.message)});
+      }else applyAudio(cfg).then(function(){say('Audio started')}).catch(function(e){fail('Audio could not start: '+e.message)});
       return;
     }
     // the audio input: on or off for the device in use (this restarts audio)
     cfg.useInput=!(audioState.running&&audioState.inputs>0);
-    applyAudio(cfg).then(function(){markDirty();say('Audio input '+(cfg.useInput?'turned on':'turned off'))}).catch(function(e){say('Audio could not start: '+e.message)});
+    applyAudio(cfg).then(function(){markDirty();say('Audio input '+(cfg.useInput?'turned on':'turned off'))}).catch(function(e){fail('Audio could not start: '+e.message)});
   }
 
   // ---------- device nodes (audio in/out, MIDI inputs) ----------
@@ -1888,7 +1943,7 @@
     else if(st==='missing')why='The folder for your tags is not available, so tags cannot be changed: '+r.dir;
     else if(st==='gone')why='Your tag file is no longer in its folder, so tags cannot be changed: '+r.dir;
     else if(st==='error')why='Your tag file cannot be read ('+r.error+'), so tags cannot be changed: '+r.file;
-    if(why&&why!==tagFile.why)notice(why);
+    if(why&&why!==tagFile.why)note('warn','Tags',why);
     tagFile={data:data,stamp:stamp,dir:r.dir,file:r.file,isDefault:r.isDefault,fallback:r.fallback,usable:!why,why:why,loaded:same||!why,status:r.status};
     if(st==='ok'&&settings.tagFileLast!==r.file){settings.tagFileLast=r.file;saveSettings()}
     retag();
@@ -1902,7 +1957,7 @@
         if(r.file===tagFile.file&&r.status===tagFile.status&&r.stamp===tagFile.stamp)return;  // nothing new: drawing the list again would lose the click that gave the focus
         takeTagFile(r);
       });
-    }).catch(function(e){tagFile.why='Your tags could not be read: '+e.message;notice(tagFile.why)});
+    }).catch(function(e){tagFile.why='Your tags could not be read: '+e.message;fail(tagFile.why)});
   }
   // Resolves to whether it worked. change(data) returns the changed data. If another computer saved first, its version is taken and the change is made to that.
   function changeTags(change){
@@ -1925,7 +1980,7 @@
         });
       }
       return go(3);
-    }).catch(function(e){notice(e.message);if(tagWin)tagWin.say(e.message);return false});
+    }).catch(function(e){fail(e.message);if(tagWin)tagWin.say(e.message);return false});
   }
   function giveTag(ps,t,on){return changeTags(function(d){return PluginTags.setTag(d,ps,t,on)})}
   // the folder may be shared with another computer
@@ -2320,8 +2375,8 @@
       busy(false);project.path=path;project.dirty=false;project.loading=false;updateTitle();editSeq++;setTimeout(takeSnapshot,3000);setTimeout(function(){project.dirty=false;updateTitle()},300);
       selNode='';multi=[];selWire=null;lastGraph='';pushBindings();inspect();ensureIo();
       var missing=nodes.filter(function(n){return n.missing}).length;
-      say('Opened '+baseName(path)+(missing?' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)':''));
-    }).catch(function(e){busy(false);project.loading=false;say('Could not open the project: '+e.message)});
+      if(missing)note('warn','Missing plugins','Opened '+baseName(path)+' ('+missing+' plugin'+(missing>1?'s':'')+' could not be loaded)');else say('Opened '+baseName(path));
+    }).catch(function(e){busy(false);project.loading=false;fail('Could not open the project: '+e.message)});
   }
   // the last two projects that were loaded, newest first (kept in the app settings)
   function addRecent(p){if(!p)return;var r=(settings.recent||[]).filter(function(x){return x!==p});r.unshift(p);settings.recent=r.slice(0,pref('recentCount'));saveSettings()}
@@ -2330,10 +2385,10 @@
       if(!ok)return;
       return host.openProjectPath(p).then(function(f){
         var obj;
-        try{obj=JSON.parse(f.text)}catch(e){say('That file is not a Rigorous project');return}
-        if(obj.format!=='rigorous-project'&&obj.format!=='pluginhost-project'){say('That file is not a Rigorous project');return}
+        try{obj=JSON.parse(f.text)}catch(e){fail('That file is not a Rigorous project');return}
+        if(obj.format!=='rigorous-project'&&obj.format!=='pluginhost-project'){fail('That file is not a Rigorous project');return}
         return loadProject(obj,f.path);
-      },function(){settings.recent=(settings.recent||[]).filter(function(x){return x!==p});saveSettings();say('Could not open '+baseName(p));dialog('File not found',480,'<p style="margin-top:0">The file could not be opened because it no longer exists:</p><p class="mono" style="word-break:break-all">'+escapeHtml(p)+'</p><p class="mute" style="font-size:12px">It has been removed from the recent files list.</p>',[{label:'Close',primary:true}])});
+      },function(){settings.recent=(settings.recent||[]).filter(function(x){return x!==p});saveSettings();fail('Could not open '+baseName(p));dialog('File not found',480,'<p style="margin-top:0">The file could not be opened because it no longer exists:</p><p class="mono" style="word-break:break-all">'+escapeHtml(p)+'</p><p class="mute" style="font-size:12px">It has been removed from the recent files list.</p>',[{label:'Close',primary:true}])});
     });
   }
   function openProject(){
@@ -2341,8 +2396,8 @@
       if(!ok)return;
       return host.openProject().then(function(f){
         if(!f)return;var obj;
-        try{obj=JSON.parse(f.text)}catch(e){say('That file is not a Rigorous project');return}
-        if(obj.format!=='rigorous-project'&&obj.format!=='pluginhost-project'){say('That file is not a Rigorous project');return}
+        try{obj=JSON.parse(f.text)}catch(e){fail('That file is not a Rigorous project');return}
+        if(obj.format!=='rigorous-project'&&obj.format!=='pluginhost-project'){fail('That file is not a Rigorous project');return}
         return loadProject(obj,f.path);
       });
     });
@@ -2358,7 +2413,7 @@
     if(k==='new')newProject();else if(k==='open')openProject();else if(k==='save')doSave(false);else if(k==='saveas')doSave(true);
     else if(k==='exit')window.close();else if(k==='autolayout')autoLayout();else if(k==='zoomfit'){if(window.phFitAll)window.phFitAll()}
     else if(k==='triggers')openTrigList();else if(k==='perf')openPerf();else if(k==='tags')openTags();else if(k==='prefs')openPrefs();else if(k==='settings')openSettings();else if(k==='scan')openScan();else if(k==='closeall')closeAllGuis();
-    else if(k==='panic'){api.call('engine.panic').then(function(){say('All notes off sent to every plugin')}).catch(function(e){say(e.message)})}
+    else if(k==='panic'){api.call('engine.panic').then(function(){say('All notes off sent to every plugin')}).catch(function(e){fail(e.message)})}
     else if(k==='about')aboutDlg();else if(k==='log')openLog();else if(k==='docs')host.openExternal('docs');else if(k==='repo')host.openExternal('repo');
   }
   // ---------- engine log window ----------
@@ -2404,7 +2459,8 @@
       {k:'autoReconnect',label:'Reconnect audio and MIDI devices automatically when they come back',note:'For a device that is unplugged, or drops out for a moment, while Rigorous is running.'}]},
     {title:'Appearance',items:[
       {k:'uiScale',label:'UI scale',opts:[[80,'80%'],[90,'90%'],[100,'100%'],[110,'110%'],[125,'125%'],[150,'150%']]},
-      {k:'theme',label:'Theme',opts:[['dark','Dark'],['light','Light'],['system','Follow the system']]},
+      {k:'theme',label:'Theme',opts:themeOpts},
+      {k:'themeFolder',label:'Custom themes folder',themes:true},
       {k:'colourBlind',label:'Colour-blind-friendly wire colours',note:'Orange and blue, with MIDI wires dashed.'},
       {k:'reduceMotion',label:'Reduce motion',note:'Rigorous also follows the system setting.'}]},
     {title:'Housekeeping',items:[
@@ -2412,24 +2468,146 @@
       {k:'recentCount',label:'Number of recent files kept',opts:[[2,'2'],[5,'5'],[10,'10'],[20,'20']]},
       {k:'logDays',label:'Keep old engine logs for',note:'The log of each run of Rigorous is kept this long, in the logs folder next to the engine log. Older ones are deleted when Rigorous starts.',opts:[[0,'Do not keep them'],[1,'1 day'],[3,'3 days'],[7,'7 days'],[14,'14 days'],[30,'30 days'],[90,'90 days'],[365,'1 year']]}]}];
   var prefTimer=0;
-  function applyVisual(){
-    var r=document.documentElement,t=pref('theme');
+  // ---------- themes ----------
+  // Dark and Light are in styles.css. A creative theme is a folder in themes/ (see App/electron/themes.js): its stylesheet is loaded on top
+  // of the look it is based on, and data-skin is set. Only the theme in use is loaded. The separate windows follow (syncPop).
+  // The user's own themes are in a folder they chose (settings.themeFolder). Their ids are "custom:" and the name of the theme's folder.
+  var THEMES=[],MY={dir:'',themes:[],bad:[],why:'',writable:true},myVer=1;
+  function themeList(){return THEMES.concat(MY.themes.map(function(x){return {id:'custom:'+x.folder,folder:x.folder,name:x.name,base:x.base}}))}
+  function themeNow(){var t=pref('theme');return themeList().filter(function(x){return x.id===t})[0]}
+  // the folder of the custom theme that is wanted but is not there, or ''
+  function themeGone(){var t=String(pref('theme'));return t.indexOf('custom:')===0&&!themeNow()?t.slice(7):''}
+  // Reads the folder again. o.check also finds out whether it can be written to, and o.create puts the help file in it.
+  function loadMine(o){
+    var dir=settings.themeFolder||'';
+    return host.customThemes(dir,o).catch(function(e){return {dir:dir,themes:[],bad:[],why:String(e.message||e),writable:false}}).then(function(r){
+      if(!o||!o.check)r.writable=MY.dir===r.dir?MY.writable:true;
+      if((settings.themeFolder||'')===dir)MY=r;
+      return r});
+  }
+  // Reads the folder again and puts the theme in use on again, so that an edit shows.
+  function reloadMine(o){return loadMine(o).then(function(){myVer++;return applyTheme()}).then(themeRow)}
+  function sayGone(){note('warn','Theme','"'+themeGone()+'" is not available, so Rigorous is using Dark. '+(!settings.themeFolder?'No folder for your themes is chosen.':MY.why||'It is not in the folder for your themes, or has a mistake in it.'),{key:'theme'})}
+  // The folder may only have been away for a while (a drive that is unplugged or switched off).
+  var mineBusy=false;
+  window.addEventListener('focus',function(){
+    if(!settings.themeFolder||!themeGone()||mineBusy)return;
+    mineBusy=true;
+    loadMine().then(function(){if(!themeNow())return;say('Theme changed to '+themeNow().name,{key:'theme'});return applyTheme()}).then(function(){mineBusy=false;themeRow()});
+  });
+  function themeHref(){var l=document.getElementById('themecss');return l?l.href:''}
+  // Swaps the theme's stylesheet in a document ('' for none), then calls done(whether it loaded). The old one stays until the new one is there.
+  function setThemeCss(doc,href,done){
+    function drop(){var o=doc.getElementById('themecss');if(o)o.remove()}
+    doc.themeWant=href;
+    if(!href){drop();return done(true)}
+    var l=doc.createElement('link');l.rel='stylesheet';
+    l.onload=l.onerror=function(e){
+      if(doc.themeWant!==href){l.remove();return}  // another theme was chosen in the meantime
+      if(e.type==='error'){l.remove();return done(false)}
+      drop();l.id='themecss';done(true)};
+    l.href=href;doc.head.appendChild(l);
+  }
+  // Resolves once the theme shows.
+  function applyTheme(){
+    var r=document.documentElement,t=pref('theme'),skin=themeNow();
     if(t==='system')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
-    r.dataset.theme=t;r.dataset.cb=pref('colourBlind')?'on':'off';r.dataset.motion=pref('reduceMotion')?'reduce':'';
+    else if(t!=='light')t='dark';
+    function show(s){
+      r.dataset.theme=s?s.base:t;if(s)r.dataset.skin=s.id;else delete r.dataset.skin;
+      popSet.forEach(syncPop);
+      // the next start uses this colour for the window until the page has drawn
+      var c=(getComputedStyle(document.body).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/)||[]).slice(1).map(function(n){return (+n+256).toString(16).slice(1)}).join('');
+      if(c&&'#'+c!==settings.windowBg){settings.windowBg='#'+c;saveSettings()}
+    }
+    return new Promise(function(res){
+      var href=!skin?'':skin.folder?new URL('rigorous-theme://custom/'+myVer+'/'+encodeURIComponent(skin.folder)+'/theme.css').href:new URL('themes/'+skin.id+'/theme.css',document.baseURI).href;
+      if(document.themeWant===href&&themeHref()===href){show(skin);return res()}
+      setThemeCss(document,href,function(ok){
+        if(!ok){setThemeCss(document,'',function(){});note('warn','Theme','"'+skin.name+'" could not be loaded, so Rigorous is using Dark.'+(skin.folder?' A theme can only use files in its own folder.':''))}
+        show(ok?skin:null);res()});
+    });
+  }
+  function setTheme(t){settings.theme=t;saveSettings();['pf_theme','ab_theme'].forEach(function(id){var s=$(id);if(s)s.value=t});themeRow();return applyTheme()}
+  // Ctrl+Alt+D goes back to Dark, whatever a theme has done to the window. With Shift too, for Linux desktops that use Ctrl+Alt+D themselves.
+  // (AltGr+D types a letter on some keyboards, and also counts as Ctrl+Alt.)
+  function themeEscape(e){
+    if(!e.ctrlKey||!e.altKey||e.code!=='KeyD'||e.getModifierState('AltGraph')||!document.documentElement.dataset.skin)return;
+    e.preventDefault();e.stopPropagation();setTheme('dark');say('Theme changed to Dark');
+  }
+  window.addEventListener('keydown',themeEscape,true);
+  // The choices in a list, as HTML. One with a list of its own, ['Title',[...]], is a group.
+  function optsHtml(opts,now){
+    return opts.map(function(o){
+      if(Array.isArray(o[1]))return '<optgroup label="'+escapeHtml(o[0])+'">'+optsHtml(o[1],now)+'</optgroup>';
+      return '<option value="'+escapeHtml(String(o[0]))+'"'+(String(now)===String(o[0])?' selected':'')+'>'+escapeHtml(o[1])+'</option>'}).join('');
+  }
+  // The creative themes are hidden until settings.themesUnlocked (see aboutDlg). One that is in use anyway, set by hand in settings.json, is always listed.
+  function themeOpts(){
+    function pair(x){return [x.id,x.name]}
+    var l=[['dark','Dark'],['light','Light'],['system','Follow the system']],now=themeNow(),gone=themeGone(),mine=themeList().filter(function(x){return x.folder}).map(pair);
+    if(gone)mine.push(['custom:'+gone,gone+' (not available)']);
+    if(!settings.themesUnlocked)return l.concat(now?[pair(now)]:[]);
+    l.push(['Hidden themes',THEMES.map(pair)]);
+    if(mine.length)l.push(['Custom themes',mine]);
+    return l;
+  }
+  // The Theme list and the custom themes folder in Preferences, if that is open. said: what to say under the folder.
+  function themeRow(said){
+    ['pf_theme','ab_theme'].forEach(function(id){var s=$(id);if(s&&s.options.length)s.innerHTML=optsHtml(themeOpts(),pref('theme'))});
+    if(!$('ctDir'))return;
+    var on=!!settings.themeFolder,now=themeNow();
+    $('ctDir').value=$('ctDir').title=settings.themeFolder||'';
+    $('ctStop').hidden=$('ctActs').hidden=!on;
+    $('ctCopy').disabled=!on||!now||!!MY.why||!MY.writable;
+    var w=!on?[]:MY.why?[MY.why]:(MY.writable?[]:['Rigorous cannot save files in this folder, so a theme cannot be copied to it.']).concat(MY.bad.slice(0,3).map(function(b){return '"'+b.folder+'" is left out: '+b.why+(/[.!?]$/.test(b.why)?'':'.')}),MY.bad.length>3?['Left out as well: '+(MY.bad.length-3)+' more.']:[]);
+    $('ctWarn').innerHTML=w.map(escapeHtml).join('<br>');$('ctWarn').hidden=!w.length;
+    $('ctNote').textContent=typeof said==='string'?said:!on?'Make your own themes, or add ones other people made. The built-in themes are kept inside Rigorous and are never changed.':
+      now?'To make a theme, copy the one in use here and edit its files. Press Reload to see a change.':'To make a theme, pick a hidden or custom one in the Theme list, then copy it here.';
+  }
+  function found(){var n=MY.themes.length;return MY.why?'':'Found '+n+' theme'+(n===1?'':'s')+'.'}
+  function setThemeFolder(f){
+    settings.themeFolder=f;
+    return loadMine({check:true,create:true}).then(function(r){
+      myVer++;
+      if(themeGone())settings.theme='dark';
+      saveSettings();
+      return applyTheme().then(function(){themeRow((r.helped?'Rigorous put "How to make a theme.txt" in this folder. ':'')+found())})});
+  }
+  function themeButtons(){
+    function act(id,f){$(id).addEventListener('click',function(){var b=$(id);b.disabled=true;f().catch(function(e){themeRow('That did not work: '+String(e.message||e).replace(/^Error invoking remote method '[^']*': (Error: )?/,''))}).then(function(){b.disabled=false;if(id==='ctCopy')themeRow($('ctNote')&&$('ctNote').textContent)})})}
+    act('ctPick',function(){return host.pickFolder().then(function(f){if(f)return setThemeFolder(f)})});
+    act('ctStop',function(){
+      if(String(pref('theme')).indexOf('custom:')===0)settings.theme='dark';
+      delete settings.themeFolder;saveSettings();
+      return loadMine().then(applyTheme).then(function(){themeRow('The folder and its themes were left as they are.')})});
+    act('ctCopy',function(){return host.copyTheme(pref('theme')).then(function(r){
+      return loadMine({check:true}).then(function(){return setTheme('custom:'+r.folder)}).then(function(){themeRow('"'+r.name+'" is now in this folder and in use. Edit its files, then press Reload.')})})});
+    act('ctLoad',function(){return reloadMine({check:true}).then(function(){if(themeGone())sayGone();themeRow(found())})});
+    act('ctHelp',function(){return host.themeHelp().then(function(t){dialog('How to make a theme',680,'<pre class="logview mono" tabindex="0">'+escapeHtml(t)+'</pre>',[{label:'Close',primary:true}])})});
+    themeRow();
+    if(settings.themeFolder)loadMine({check:true}).then(function(){if(themeNow())applyTheme();themeRow()});
+  }
+  function applyVisual(){
+    var r=document.documentElement,shown=applyTheme();
+    r.dataset.cb=pref('colourBlind')?'on':'off';r.dataset.motion=pref('reduceMotion')?'reduce':'';
     if(host.setScale)host.setScale(pref('uiScale')/100);
     stage.classList.toggle('chipsh',!!pref('chipsHover'));
     clearInterval(prefTimer);prefTimer=0;
-    if(pref('autosaveMin')>0)prefTimer=setInterval(function(){if(project.dirty&&project.path&&!project.loading)doSave(false).then(function(ok){if(ok)say('Autosaved '+baseName(project.path))}).catch(function(){})},pref('autosaveMin')*60000);
+    if(pref('autosaveMin')>0)prefTimer=setInterval(function(){if(project.dirty&&project.path&&!project.loading)doSave(false).then(function(ok){if(ok)say('Autosaved '+baseName(project.path),{key:'autosave'})}).catch(function(){})},pref('autosaveMin')*60000);
     updateTitle();
+    return shown;
   }
   function openPrefs(){
     var h='<div class="prefs">'+PREFS.map(function(g){return '<h3>'+g.title+'</h3>'+g.items.map(function(p){
       var note=p.note?'<div class="mute">'+escapeHtml(p.note)+'</div>':'';
       if(p.folder)return '<div class="pref tagdir"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><div class="dirrow"><input type="text" id="pf_'+p.k+'" readonly><button class="btn" id="tdPick">Choose...</button><button class="btn" id="tdDef">Use default</button></div><div class="status-warn" id="tdWarn" hidden></div>'+note+'</div>';
-      if(p.opts)return '<div class="pref sel"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><select id="pf_'+p.k+'" data-pk="'+p.k+'">'+p.opts.map(function(o){return '<option value="'+o[0]+'"'+(String(pref(p.k))===String(o[0])?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+note+'</div>';
+      if(p.themes)return !settings.themesUnlocked?'':'<div class="pref tagdir"><label for="ctDir">'+p.label+'</label><div class="dirrow"><input type="text" id="ctDir" readonly placeholder="No folder chosen"><button class="btn" id="ctPick">Choose...</button><button class="btn" id="ctStop" hidden>Stop using</button></div>'+
+        '<div class="dirrow" id="ctActs" hidden><button class="btn" id="ctCopy">Copy this theme here</button><button class="btn" id="ctLoad">Reload</button><button class="btn" id="ctHelp">How to make a theme</button></div><div class="status-warn" id="ctWarn" hidden></div><div class="mute" id="ctNote" aria-live="polite"></div></div>';
+      if(p.opts)return '<div class="pref sel"><label for="pf_'+p.k+'">'+escapeHtml(p.label)+'</label><select id="pf_'+p.k+'" data-pk="'+p.k+'">'+optsHtml(typeof p.opts==='function'?p.opts():p.opts,pref(p.k))+'</select>'+note+'</div>';
       return '<div class="pref"><label><input type="checkbox" data-pk="'+p.k+'"'+(pref(p.k)?' checked':'')+'> '+escapeHtml(p.label)+'</label>'+note+'</div>'}).join('')}).join('')+'</div>';
     var d=dialog('Preferences',620,h,[{label:'Reset all preferences',id:'reset',action:function(dd){
-      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});saveSettings();applyVisual();sendOptions();ensureIo();drawWires();dd.close();
+      Object.keys(PREF_DEF).forEach(function(k){delete settings[k]});delete settings.themeFolder;MY={dir:'',themes:[],bad:[],why:'',writable:true};saveSettings();applyVisual();sendOptions();ensureIo();drawWires();dd.close();
       (settings.tagFolder?setTagFolder(''):Promise.resolve()).then(function(){openPrefs();say('Preferences reset to their defaults')})}},{label:'Close',primary:true}]);
     d.foot.firstChild.style.marginRight='auto';
     function folderRow(){
@@ -2445,13 +2623,27 @@
       var k=i.dataset.pk,v=i.type==='checkbox'?i.checked:(typeof PREF_DEF[k]==='number'?+i.value:i.value);
       settings[k]=v;saveSettings();applyVisual();
       if(k==='wireStyle')drawWires();
+      else if(k==='theme')themeRow();
       else if(k==='autoReconnect')sendOptions();
       else if(k==='recentCount'&&(settings.recent||[]).length>v){settings.recent=settings.recent.slice(0,v);saveSettings()}
     }
     d.body.querySelectorAll('[data-pk]').forEach(function(i){i.addEventListener('change',function(){changed(i)})});
+    if($('ctDir'))themeButtons();
   }
   function aboutDlg(){
-    host.version().then(function(v){dialog('About Rigorous',520,'<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#181b21" stroke="#2b303a"/><path d="M12 18C34 18 30 46 52 46" fill="none" stroke="#f0a73a" stroke-width="4" stroke-linecap="round"/><path d="M12 46C34 46 30 18 52 18" fill="none" stroke="#43c6ac" stroke-width="4" stroke-linecap="round"/><g fill="#101216" stroke-width="3"><circle cx="12" cy="18" r="4.5" stroke="#f0a73a"/><circle cx="52" cy="46" r="4.5" stroke="#f0a73a"/><circle cx="12" cy="46" r="4.5" stroke="#43c6ac"/><circle cx="52" cy="18" r="4.5" stroke="#43c6ac"/></g></svg><h2 style="margin:0">Rigorous '+escapeHtml(v)+'</h2></div><p>A plugin canvas for VST3, CLAP and (on Linux) LV2 plugins. Wire audio and MIDI between plugins and your audio interface, trigger things from MIDI controllers, and save the whole setup as a file.</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="abDocs">Documentation</button><button class="btn" id="abRepo">GitHub repository</button></p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), the LV2 libraries (ISC), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig. Written with the help of Claude Code.</p>',[{label:'Close',primary:true}])});
+    host.version().then(function(v){dialog('About Rigorous',520,'<div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><button id="abLogo" aria-label="Rigorous logo"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#181b21" stroke="#2b303a"/><path d="M12 18C34 18 30 46 52 46" fill="none" stroke="#f0a73a" stroke-width="4" stroke-linecap="round"/><path d="M12 46C34 46 30 18 52 18" fill="none" stroke="#43c6ac" stroke-width="4" stroke-linecap="round"/><g fill="#101216" stroke-width="3"><circle cx="12" cy="18" r="4.5" stroke="#f0a73a"/><circle cx="52" cy="46" r="4.5" stroke="#f0a73a"/><circle cx="12" cy="46" r="4.5" stroke="#43c6ac"/><circle cx="52" cy="18" r="4.5" stroke="#43c6ac"/></g></svg></button><div style="position:relative;flex:1"><h2 style="margin:0">Rigorous '+escapeHtml(v)+'</h2><div class="mute" id="abSay" role="status"></div></div></div><div class="prefs" id="abPick" hidden><div class="pref sel"><label for="ab_theme">Theme</label><select id="ab_theme"></select></div></div><p>A plugin canvas for VST3, CLAP and (on Linux) LV2 plugins. Wire audio and MIDI between plugins and your audio interface, trigger things from MIDI controllers, and save the whole setup as a file.</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="abDocs">Documentation</button><button class="btn" id="abRepo">GitHub repository</button></p><p class="mute" style="font-size:12px">Free software under the GNU GPL v3 or later. Uses the Steinberg VST3 SDK (MIT), the CLAP headers (MIT), the LV2 libraries (ISC), RtAudio and RtMidi (MIT-style), nlohmann/json (MIT) and Electron (MIT). VST is a trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of u-he and Bitwig. Written with the help of Claude Code.</p>',[{label:'Close',primary:true}]);
+      // five clicks on the logo unlock the creative themes
+      var n=0;
+      $('abLogo').addEventListener('click',function(){
+        if(++n>5)return;
+        $('abLogo').firstChild.style.transform='rotate('+n*72+'deg) scale('+(n<5?1+n*.04:1)+')';
+        $('abSay').textContent=['Hm?','Something moved.','The wires are humming.','One more...','Hidden themes unlocked. They are in View > Preferences too.'][n-1];
+        if(n<5)return;
+        settings.themesUnlocked=true;saveSettings();
+        $('ab_theme').innerHTML=optsHtml(themeOpts(),pref('theme'));$('abPick').hidden=false;
+      });
+      $('ab_theme').addEventListener('change',function(){setTheme(this.value)});
+    });
   }
   (function(){
     var bar=$('menubar'),open=null,api2=[];
@@ -2570,7 +2762,7 @@
   // audio and MIDI settings for a fresh engine
   function reinitEngine(wasRunning){
     var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
-    var p=(wasRunning||pref('autoStartAudio'))?api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill()}).catch(function(e){say('Audio could not restart: '+e.message)}):Promise.resolve();
+    var p=(wasRunning||pref('autoStartAudio'))?api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill()}).catch(function(e){fail('Audio could not restart: '+e.message)}):Promise.resolve();
     sendOptions();
     return p.then(function(){return api.call('midi.inputs').then(function(a){AVAIL_IN=a.map(function(x){return x.name});return setMidi(ENAB_IN)})})
       .then(function(){return api.call('midi.outputs').then(function(a){AVAIL_OUT=a.map(function(x){return x.name});return setMidiOut(ENAB_OUT)})})
@@ -2585,10 +2777,10 @@
     if(!p||!p.restarting){
       busy(false);project.loading=false;recovering=false;
       crashDialog('The audio engine keeps stopping','<p style="margin:0">The audio engine has stopped several times in a minute, so Rigorous has stopped restarting it. Save your work if you can, then restart Rigorous. Your project was backed up automatically, and Rigorous offers to recover it when it starts again.</p><p class="mute" style="font-size:12px">Details: Help &gt; View engine log</p>');
-      say('The audio engine keeps stopping: restart Rigorous');return;
+      fail('The audio engine keeps stopping: restart Rigorous');return;
     }
     var who=culprit?'"'+dispName(culprit)+'"':(crash&&crash.where==='load'?'a plugin that was loading':'a plugin');
-    say('The audio engine stopped (it was running '+who+'). Restarting...');
+    note('warn','Engine stopped','The audio engine stopped (it was running '+who+'). Restarting...');
     if(project.loading){
       // a project is being opened: the plugin that was loading becomes a placeholder (its call failed) and the rest carry on in the new engine
       onceRestarted(function(){return reinitEngine(wasRunning).then(function(){
@@ -2609,13 +2801,13 @@
         setTimeout(function(){project.dirty=true;updateTitle();editSeq++},500);
         var msg=culprit?'<p style="margin:0"><b>'+escapeHtml(dispName(culprit))+'</b> crashed the audio engine. Rigorous restarted the engine and restored your project, with that plugin switched off (it is still on the canvas with its wires, shown as unavailable).</p>':'<p style="margin:0">A plugin crashed the audio engine, and Rigorous could not tell which one. It restarted the engine and restored your project.</p>';
         crashDialog('A plugin crashed',msg+'<p class="mute" style="font-size:12px;margin-bottom:0">Changes made inside plugin windows in the last half minute may be lost. Save the project to keep the recovered version. Details: Help &gt; View engine log</p>');
-        say(culprit?dispName(culprit)+' crashed and was switched off; the project was restored':'The project was restored after the audio engine stopped');
-      }).catch(function(e){recovering=false;busy(false);say('Could not restore the project: '+e.message)});
+        note(culprit?'warn':'good',culprit?'Plugin crashed':'Restored',culprit?dispName(culprit)+' crashed and was switched off; the project was restored':'The project was restored after the audio engine stopped');
+      }).catch(function(e){recovering=false;busy(false);fail('Could not restore the project: '+e.message)});
     });
   }
   api.on(function(name,p){
     if(name==='engine.exit')onEngineExit(p);
-    else if(name==='engine.restarted'){var cbs=restartCbs;restartCbs=[];cbs.reduce(function(pr,f){return pr.then(f)},Promise.resolve()).catch(function(e){say('Could not set up the new audio engine: '+e.message)})}
+    else if(name==='engine.restarted'){var cbs=restartCbs;restartCbs=[];cbs.reduce(function(pr,f){return pr.then(f)},Promise.resolve()).catch(function(e){fail('Could not set up the new audio engine: '+e.message)})}
   });
 
   // Offers the project kept by the crash-recovery snapshot, when the last run of Rigorous did not end normally. Resolves true if it asked.
@@ -2633,8 +2825,14 @@
   // ---------- start up ----------
   function boot(){
     say('Starting the audio engine...');
-    api.ready().then(function(){return host.getSettings()}).then(function(s){
-      settings=s||{};applyVisual();sendOptions();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'tag';favOnly=!!settings.favOnly;syncPane();loadTagFile();
+    // the look first: the window stays hidden until it is right
+    Promise.all([host.getSettings(),host.listThemes()]).then(function(a){
+      settings=a[0]||{};THEMES=a[1];
+      // only a custom theme in use is worth waiting for
+      var mine=settings.themeFolder?loadMine().then(function(){if(themeGone())sayGone()}):Promise.resolve(themeGone()&&sayGone());
+      return String(pref('theme')).indexOf('custom:')===0?mine.then(applyVisual):applyVisual();
+    }).then(function(){host.themed();return api.ready()}).then(function(){
+      sendOptions();ptab=GROUPERS[settings.pluginTab]?settings.pluginTab:'tag';favOnly=!!settings.favOnly;syncPane();loadTagFile();
       return api.call('engine.info').then(function(i){engineInfo=i;var lc=$('chipLv2');if(lc&&i.lv2)lc.hidden=false}).then(function(){return api.call('scan.list')});
     }).then(function(d){
       setScanData(d);
@@ -2642,7 +2840,7 @@
     }).then(function(){
       var cfg=settings.audio||{sampleRate:48000,bufferSize:512,useInput:true};
       if(!pref('autoStartAudio')){updateAudioPill();return}
-      return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();if(cfg.device&&st.device)cfg.device=st.device;settings.audio=cfg}).catch(function(e){say('Audio could not start: '+e.message);openSettings()});
+      return api.call('audio.start',cfg).then(function(st){audioState=st;updateAudioPill();if(cfg.device&&st.device)cfg.device=st.device;settings.audio=cfg}).catch(function(e){fail('Audio could not start: '+e.message);openSettings()});
     }).then(function(){
       return api.call('midi.inputs').then(function(avail){
         AVAIL_IN=avail.map(function(a){return a.name});
@@ -2660,10 +2858,10 @@
       zoom=pref('defaultZoom')/100;if(window.phFit)window.phFit();
       var last=(settings.recent||[])[0];
       return (host.initialFile?host.initialFile():Promise.resolve(null)).then(function(init){
-      if(init){last=init;return host.openProjectPath(init).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not open '+baseName(init))})}
+      if(init){last=init;return host.openProjectPath(init).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){fail('Could not open '+baseName(init))})}
       // a copy of the last project is kept while Rigorous runs and removed when it closes normally: if it is still there, the last run ended badly
       recoveryOffer().then(function(offered){
-        if(!offered&&pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){say('Could not reopen '+baseName(last))});
+        if(!offered&&pref('reopenLast')&&last)host.openProjectPath(last).then(function(f){var o=JSON.parse(f.text);if(o.format==='rigorous-project'||o.format==='pluginhost-project')return loadProject(o,f.path)}).catch(function(){fail('Could not reopen '+baseName(last))});
       });
       if(!scanData.plugins.length&&!settings.scanned){openScan();startScan(false)}
       // saved by a version that did not read categories: the tags need them (this happens once after updating)
@@ -2671,9 +2869,9 @@
       else if(pref('rescanOnStart'))startScan(false);
       else say('Ready. '+scanData.plugins.length+' plugins known.'+(engineInfo.pluginWindows?'':' Plugin windows are not available on this system yet: use the parameter list in the side panel.'));
       });
-    }).catch(function(e){say('Start-up problem: '+e.message)});
+    }).catch(function(e){fail('Start-up problem: '+e.message)});
   }
-  window.__rigorous={openTags:function(){openTags()},openPrefs:function(){openPrefs()},setTagFolder:setTagFolder,openPerf:function(){openPerf()},dispatch:dispatchMidi,serialize:serialize,loadProject:loadProject,monitors:function(){return mons},nodes:function(){return nodes},counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};
+  window.__rigorous={setTheme:setTheme,setThemeFolder:setThemeFolder,say:say,note:note,msgOver:msgOver,openTags:function(){openTags()},openPrefs:function(){openPrefs()},setTagFolder:setTagFolder,openPerf:function(){openPerf()},dispatch:dispatchMidi,serialize:serialize,loadProject:loadProject,monitors:function(){return mons},nodes:function(){return nodes},counts:function(){return {nodes:nodes.length,conns:conns.length,missing:nodes.filter(function(n){return n.missing}).length}}};
   boot();
   // ---------- auto layout ----------
   function estH(n){return 34+Math.max(n.ins.length,n.outs.length)*28+(n.f?30:6)}

@@ -39,6 +39,7 @@ jobs:
           node --check App/electron/preload.js
           node --check App/electron/logs.js
           node --check App/electron/tagfile.js
+          node --check App/electron/themes.js
 
       - name: Unit tests
         run: node --test "tests/unit/*.test.js"
