@@ -137,7 +137,7 @@ When you change the window:
 - The names in `UI/themes/how-to-make-a-theme.txt` are a promise to people who have made themes. A unit test fails if one goes missing. If you have to rename one, say so in the changelog.
 - If you change that help text after a release, add its new hash to the end of `HELP_SEEN` in `themes.js` (the unit test says what it is). Rigorous then updates copies that users have not edited.
 
-To add a built-in theme, copy a folder in `UI/themes`. Its CSS must start its rules with `:root[data-skin]`, never name the theme, and use only files in its own folder. Credit every picture and font in `UI/themes/SOURCES.md`, put each font's licence next to it, and add the font to `THIRD-PARTY-NOTICES.md`. The unit tests check most of this, and `app-themes.mjs` checks that it can be read.
+To add a built-in theme, copy a folder in `UI/themes`. Its CSS must start its rules with `:root[data-skin]`, never name the theme, and use only files in its own folder. Credit every picture and font in `UI/themes/SOURCES.md`, put each font's licence next to it, and add the font to `THIRD-PARTY-NOTICES.md`. If a font looks too small or large, `--fsa` evens it out, but only if the x-height in the font file is right: Linux uses that number, while Windows and macOS looked normal with a wrong one. If it is wrong, as in Delius, put `size-adjust` in the `@font-face` rule instead. The unit tests check most of this, and `app-themes.mjs` checks that it can be read.
 
 ## Crash recovery
 

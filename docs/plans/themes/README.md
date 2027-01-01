@@ -1,6 +1,6 @@
 # Plan: hidden themes and custom themes
 
-Status: **all six steps are built**, not yet committed. The packaged app is checked on Windows. **Linux and macOS are still to be checked**, by a manual run of `build.yml` once the branch is pushed. The twelve themes can be unlocked, and custom themes work. The look of the themes is agreed in mockups.
+Status: **all six steps are built**. The themes test passes in the packaged app on Windows, Linux and macOS. The twelve themes can be unlocked, and custom themes work. The look of the themes is agreed in mockups.
 
 Twelve creative themes, hidden until the user finds them. Once unlocked, the user can also pick a folder for themes of their own. Themes change Rigorous only, never the windows of plugins.
 
@@ -73,7 +73,7 @@ A new read-only address, `rigorous-theme://`, is served by the main process and 
 | A picture from an internet address | Blocked, and no request was sent |
 | `../../secret.txt` | Refused |
 
-Step 5 tests all of these in the app, and links that lead out of the folder. A theme that imports a stylesheet from the internet is refused as a whole. Step 6 added a folder that cannot be written to (in the app), and one that never answers (unit test with a pretend folder: given up on after 5 seconds). Not tried: Linux, macOS, and a real network drive that does not answer.
+Step 5 tests all of these in the app, and links that lead out of the folder. A theme that imports a stylesheet from the internet is refused as a whole. Step 6 added a folder that cannot be written to (in the app), and one that never answers (unit test with a pretend folder: given up on after 5 seconds). Not tried: a real network drive that does not answer.
 
 ## Things in the app that must change
 
@@ -122,7 +122,7 @@ Each step leaves the app working and can be its own pull request.
 3. **The other eleven themes** (built), with their pictures, fonts and credits.
 4. **Unlocking** (built), and the grouped Theme list in Preferences. The "Custom themes" group came with step 5.
 5. **Custom themes.** (Built.) More in `App/electron/themes.js` (copy, write the help file; listing is built), `rigorous-theme://`, the CSP change, and the Preferences controls.
-6. **Docs and tests** (built), then a check of the packaged app on Windows (done on 1 January 2027, with Electron 45.5.0: the unpacked app and the portable exe), Linux and macOS (to do). `build.yml` now runs `app-themes.mjs` against the packaged app on all three.
+6. **Docs and tests** (built), then a check of the packaged app on Windows (done on 1 January 2027, with Electron 45.5.0: the unpacked app and the portable exe), Linux and macOS (done the same day, on GitHub's machines). `build.yml` now runs `app-themes.mjs` against the packaged app on all three. On Linux it found text six times too big in Patchwork quilt, now fixed. Nobody has looked at the themes on a Linux or Mac screen yet.
 
 ## Tests
 
